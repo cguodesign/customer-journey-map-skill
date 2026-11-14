@@ -56,10 +56,12 @@
  function apply(name,persist=false){
   theme=presets[name]?name:'default';const p=presets[theme];
   $$('[data-journey-theme]').forEach(el=>{
+   // A container may pin its own preset (the homepage map stays dark whatever the picker says).
+   const fixed=el.dataset.fixedPreset==='site'?(document.documentElement.dataset.siteTheme==='light'?'default':'graphite'):el.dataset.fixedPreset,pinned=presets[fixed]?fixed:null,name=pinned||theme,q=presets[name];
    allSeeds.forEach(key=>el.style.removeProperty(key));
-   el.dataset.theme=p.mode;el.dataset.preset=theme;
+   el.dataset.theme=q.mode;el.dataset.preset=name;
    // Same mechanism as the skill's switcher: reseed Tier 1, let Tier 2 derive.
-   Object.entries(p.seeds).forEach(([key,value])=>el.style.setProperty(key,value));
+   Object.entries(q.seeds).forEach(([key,value])=>el.style.setProperty(key,value));
   });
   $$('[data-theme-choice]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.themeChoice===theme)));
   if(persist){try{localStorage.setItem('journey-example-theme',theme)}catch{}
@@ -81,4 +83,5 @@
  }));
  document.addEventListener('journey:language',recipe);
  apply(theme);
+ document.addEventListener('journey:site-theme',()=>apply(theme));
 })();
