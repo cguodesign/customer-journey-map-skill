@@ -43,7 +43,12 @@ _cache_root() {
   printf "%s" "$d"
 }
 
-die() { printf 'journey.sh: %s\n' "$*" >&2; exit 1; }
+JOURNEY_SKILL_VERSION="0.3.0"
+
+die()       { printf 'journey.sh: %s\n' "$*" >&2; exit 1; }   # invalid content / bad argument
+usage_die() { printf 'journey.sh: %s\n' "$*" >&2; exit 2; }   # usage error
+fail()      { local c="$1"; shift; printf 'journey.sh: %s\n' "$*" >&2; exit "$c"; }
+MID=""
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -311,13 +316,264 @@ _validate_path() {
 }
 
 cmd_validate() {
-  [ $# -ge 1 ] || die "usage: journey.sh validate <journey>"
+  [ $# -ge 1 ] || usage_die "usage: journey.sh validate <journey>"
   local f; f="$(_journey_file "$1")"
   _validate_path "$f" "$1" 0
 }
 
 # ---------------------------------------------------------------------------
-# commit — block-level node CRUD (the write path)
+# The write path — every write (new, every commit op) goes through it
+# ---------------------------------------------------------------------------
+#   1. lock      mkdir .journey/.locks/<name>.lock, then owner.<token> inside it
+#   2. snapshot  read the journey once, after locking; every op builds from it
+#   3. build     candidate in .journey/.tmp/<name>.<entry_id> (same filesystem)
+#   4. validate  output also under .journey/.tmp
+#   5. re-check  the file's rev, then our owner file, right before the mv
+#   6. mv        atomic replace (same filesystem)
+#   7. unlock    remove our owner file only, then rmdir the lock dir
+#
+# Exit codes: 0 ok · 1 invalid content or bad argument · 2 usage · 3 conflict
+# (the file or target block changed) · 4 ambiguous address · 5 lock timed out or
+# was broken · 6 the file needs a newer journey.sh (read-only here).
+
+# Lock protocol (shared by every 0.3+ writer; do not change within a major):
+#   heartbeat  the holder touches its owner file at each phase
+#   alive      heartbeat ≤ 30 s old; or ≤ 120 s old and the holder is on another
+#              machine, or on this one with its pid still running and started
+#              at the time the owner file records
+#   no owner   (between mkdir and the owner file) a fresh lock until the lock
+#              dir itself is 60 s old
+#   breaking   serialized by mkdir <name>.lock.break; the breaker re-reads the
+#              owner inside it and renames the dead lock to .lock.dead.<token>
+LOCK_HEARTBEAT_FRESH=30
+LOCK_HEARTBEAT_DEAD=120
+LOCK_NO_OWNER_GRACE=60
+LOCK_BREAK_STALE=30
+LOCK_DIR="" LOCK_OWNER="" LOCK_TOKEN="" LOCK_BROKE=""
+
+# A dir the dataset owns but git must not track.
+_ignored_dir() {
+  [ -d "$1" ] || mkdir -p "$1"
+  [ -f "$1/.gitignore" ] || printf '*\n' > "$1/.gitignore"
+}
+
+# <n> random bytes as hex, from /dev/urandom (awk's srand() is seeded by the
+# second, so two runs in the same second would agree).
+_rand_hex() { od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n'; }
+
+# sha256 of each file, first 16 hex digits, one line per file in argument order.
+# One process for all files: a hash process costs ~10 ms.
+_SHA=""
+_hash_files() {
+  if [ -z "$_SHA" ]; then
+    if command -v sha256sum >/dev/null 2>&1; then _SHA="sha256sum"; else _SHA="shasum -a 256"; fi
+  fi
+  $_SHA "$@" | awk '{ h=$1; sub(/^\\/,"",h); print substr(h,1,16) }'
+}
+
+# mtime in epoch seconds (GNU stat first: on Linux `stat -f` means filesystem status).
+_mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || true; }
+
+# Start time of a process, or empty if it is not running. ps first; /proc when
+# ps is not installed (slim containers).
+_proc_start() {
+  if command -v ps >/dev/null 2>&1; then
+    LC_ALL=C ps -p "$1" -o lstart= 2>/dev/null | sed 's/^ *//; s/ *$//' || true
+  elif [ -r "/proc/$1/stat" ]; then
+    awk '{ sub(/^.*\) /,""); print $20 }' "/proc/$1/stat" 2>/dev/null || true
+  fi
+}
+
+# This machine's id: random, generated once, kept in the per-user cache dir (not
+# ~/.config, which dotfiles often sync to every machine). Never the hostname. A
+# local-only fingerprint of the hardware/OS id is stored beside it; when it no
+# longer matches (the cache dir was copied to another machine) a new id is made.
+_machine_fingerprint() {
+  local s=""
+  if command -v ioreg >/dev/null 2>&1; then
+    s="$(ioreg -rd1 -c IOPlatformExpertDevice 2>/dev/null | awk -F'"' '/IOPlatformUUID/{print $4; exit}')"
+  fi
+  [ -n "$s" ] || { [ -r /etc/machine-id ] && s="$(cat /etc/machine-id)"; } || true
+  [ -n "$s" ] || { [ -r /var/lib/dbus/machine-id ] && s="$(cat /var/lib/dbus/machine-id)"; } || true
+  [ -n "$s" ] || s="$(hostname 2>/dev/null || uname -n)"
+  printf '%s' "$s" | cksum | tr ' ' '-'
+}
+_machine_id() {
+  local f id="" fp
+  f="$(_cache_root)/machine"
+  fp="$(_machine_fingerprint)"
+  if [ -f "$f" ] && [ "$(sed -n 2p "$f")" = "$fp" ]; then id="$(sed -n 1p "$f")"; fi
+  case "$id" in ''|*[!0-9a-f]*)
+    id="$(_rand_hex 8)"
+    printf '%s\n%s\n' "$id" "$fp" > "$f.$$" && mv -f "$f.$$" "$f" ;;
+  esac
+  printf '%s' "$id"
+}
+
+# entry id: <UTC compact time>-<machine id, 6 hex>-<8 random hex>
+_new_entry_id() { printf '%s-%s-%s' "$(date -u +%Y%m%dT%H%M%SZ)" "$(printf '%s' "$MID" | cut -c1-6)" "$(_rand_hex 4)"; }
+
+# Test hook: JOURNEY_DEBUG_PAUSE=<phase>:<file>. On reaching <phase> the writer
+# creates <file>.at and waits while <file> exists (at most 60 s).
+_debug_pause() {
+  local spec="${JOURNEY_DEBUG_PAUSE:-}" i=0
+  [ -n "$spec" ] && [ "${spec%%:*}" = "$1" ] || return 0
+  : > "${spec#*:}.at"
+  while [ -e "${spec#*:}" ] && [ $i -lt 1200 ]; do sleep 0.05; i=$((i+1)); done
+  return 0
+}
+
+_lock_beat() { [ -z "$LOCK_OWNER" ] || touch -c "$LOCK_OWNER" 2>/dev/null || true; }
+
+_owner_field() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -1; }
+
+# Is the lock at <dir> stale? Sets STALE_OWNER to the owner file judged dead
+# ("" when there is none yet). Returns 1 when the holder may be alive.
+STALE_OWNER=""
+_lock_is_stale() {
+  local d="$1" o now m age pid start mach cur
+  now="$(date +%s)"
+  o="$(ls -1 "$d" 2>/dev/null | grep '^owner\.' | head -1 || true)"
+  if [ -z "$o" ]; then
+    m="$(_mtime "$d")"; [ -n "$m" ] || return 1
+    [ $((now - m)) -gt "$LOCK_NO_OWNER_GRACE" ] || return 1
+    STALE_OWNER=""; return 0
+  fi
+  o="$d/$o"
+  m="$(_mtime "$o")"; [ -n "$m" ] || return 1
+  age=$((now - m))
+  [ "$age" -gt "$LOCK_HEARTBEAT_FRESH" ] || return 1
+  if [ "$age" -le "$LOCK_HEARTBEAT_DEAD" ]; then
+    mach="$(_owner_field "$o" machine)"
+    [ "$mach" = "$MID" ] || return 1          # another machine: wait for 120 s
+    pid="$(_owner_field "$o" pid)"; start="$(_owner_field "$o" start)"
+    cur=""; [ -n "$pid" ] && cur="$(_proc_start "$pid")"
+    [ -z "$cur" ] || [ "$cur" != "$start" ] || return 1   # same process: alive
+  fi
+  STALE_OWNER="$o"; return 0
+}
+
+# Break a stale lock, serialized through <name>.lock.break.
+_lock_break() {
+  local d="$1" want="$2" b="$1.break" m
+  if ! mkdir "$b" 2>/dev/null; then
+    m="$(_mtime "$b")"
+    if [ -n "$m" ] && [ $(( $(date +%s) - m )) -gt "$LOCK_BREAK_STALE" ]; then rmdir "$b" 2>/dev/null || true; fi
+    return 0
+  fi
+  # inside the mutex: is it still the same dead owner?
+  if _lock_is_stale "$d" && [ "$STALE_OWNER" = "$want" ]; then
+    if mv "$d" "$d.dead.$LOCK_TOKEN" 2>/dev/null; then
+      LOCK_BROKE="${want##*/owner.}"; [ -n "$LOCK_BROKE" ] || LOCK_BROKE="(no owner)"
+      printf 'journey.sh: broke a stale lock on %s (owner %s)\n' "$W_NAME" "$LOCK_BROKE" >&2
+    fi
+  fi
+  rmdir "$b" 2>/dev/null || true
+}
+
+_lock_acquire() {
+  local locks="$JOURNEY_DIR/.locks" d deadline
+  _ignored_dir "$locks"
+  d="$locks/$1.lock"
+  LOCK_TOKEN="$(_rand_hex 8)"
+  deadline=$(( $(date +%s) + ${JOURNEY_LOCK_TIMEOUT:-10} ))
+  while :; do
+    if mkdir "$d" 2>/dev/null; then
+      LOCK_DIR="$d"
+      printf 'token=%s\npid=%s\nstart=%s\nmachine=%s\nversion=%s\n' \
+        "$LOCK_TOKEN" "$$" "$(_proc_start $$)" "$MID" "$JOURNEY_SKILL_VERSION" > "$d/.owner.$LOCK_TOKEN"
+      mv "$d/.owner.$LOCK_TOKEN" "$d/owner.$LOCK_TOKEN"
+      LOCK_OWNER="$d/owner.$LOCK_TOKEN"
+      return 0
+    fi
+    if _lock_is_stale "$d"; then _lock_break "$d" "$STALE_OWNER"; continue; fi
+    [ "$(date +%s)" -lt "$deadline" ] || \
+      fail 5 "timed out after ${JOURNEY_LOCK_TIMEOUT:-10}s waiting for the lock on $1 (held: $d); nothing written"
+    sleep "$(printf "0.%02d" $(( $(od -An -N1 -tu1 /dev/urandom | tr -d ' \n') % 15 + 5 )))"
+  done
+}
+
+# Unlock: remove only our own owner file; rmdir only if it was still ours (after
+# a break the dir at this path may be someone else's lock).
+_lock_release() {
+  [ -n "$LOCK_OWNER" ] || return 0
+  if rm "$LOCK_OWNER" 2>/dev/null; then rmdir "$LOCK_DIR" 2>/dev/null || true; fi
+  LOCK_OWNER=""
+}
+
+W_NAME="" W_FILE="" W_TMPD="" W_EID="" W_TMP="" W_SNAP="" W_REV="" W_EXISTED=0
+_write_cleanup() {
+  _lock_release
+  [ -z "$W_TMP" ] || rm -f "$W_TMP" "$W_TMP".* 2>/dev/null || true
+}
+
+# Set up the write: dirs, ids, cleanup. Before the lock (reading a block from
+# stdin must not hold it).
+_write_prepare() {
+  W_NAME="$1"; W_FILE="$JOURNEY_DIR/$1.md"
+  mkdir -p "$JOURNEY_DIR"
+  W_TMPD="$JOURNEY_DIR/.tmp"; _ignored_dir "$W_TMPD"
+  MID="$(_machine_id)"
+  W_EID="$(_new_entry_id)"
+  W_TMP="$W_TMPD/$1.$W_EID"
+  trap '_write_cleanup' EXIT
+  trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
+}
+
+# Lock, then read the snapshot every op builds from.
+_write_lock() {
+  _lock_acquire "$W_NAME"
+  W_SNAP="$W_TMP.snap"
+  if [ -f "$W_FILE" ]; then
+    cp "$W_FILE" "$W_SNAP"; W_EXISTED=1
+    W_REV="$(_hash_files "$W_SNAP")"
+  else
+    : > "$W_SNAP"; W_EXISTED=0; W_REV="-"
+  fi
+  _lock_beat
+  _debug_pause snapshot
+}
+
+_current_rev() { if [ -f "$W_FILE" ]; then _hash_files "$W_FILE"; else printf -- '-'; fi; }
+
+# Validate the candidate ($W_TMP), re-check, replace, log.
+_write_finish() {
+  local op="$1" target="$2" note="$3" author="$4"
+  _lock_beat
+  # stamp last-modified
+  awk -v d="$(_today_utc)" '
+    BEGIN{fc=0}
+    /^---$/{fc++}
+    fc<2 && /^last-modified:/ { print "last-modified: " d; next }
+    { print }
+  ' "$W_TMP" > "$W_TMP.stamp" && mv "$W_TMP.stamp" "$W_TMP"
+
+  # validate the candidate before it touches the real file
+  if ! _validate_path "$W_TMP" "$W_NAME" 1 > "$W_TMP.val" 2>&1; then
+    cat "$W_TMP.val" >&2
+    die "commit rejected: result would be invalid (no changes written)"
+  fi
+  _tidy "$W_TMP" > "$W_TMP.tidy" && mv "$W_TMP.tidy" "$W_TMP"
+  _lock_beat
+
+  # re-check right before the mv: the rev first (a hash process, the slow part),
+  # then our owner file, so only a file test sits between the last check and mv
+  if [ "$(_current_rev)" != "$W_REV" ]; then
+    fail 3 "$W_NAME changed while this write was in progress (a writer that does not lock: git, an editor, an older journey.sh); nothing written — re-read and retry"
+  fi
+  [ -f "$LOCK_OWNER" ] || fail 5 "the lock on $W_NAME was broken while this write was in progress; nothing written — retry"
+  mv -f "$W_TMP" "$W_FILE"
+
+  # changelog: per-journey sidecar TSV
+  local log="$JOURNEY_DIR/$W_NAME.log"
+  [ -z "$LOCK_BROKE" ] || note="$note (broke stale lock $LOCK_BROKE)"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(_now_utc)" "$author" "$W_NAME" "$op" "$target" "$note" >> "$log"
+  _write_cleanup
+  printf 'committed %s %s on %s — logged to %s\n' "$op" "$target" "$W_NAME" "$log"
+}
+
+# ---------------------------------------------------------------------------
+# commit — block-level node CRUD
 # ---------------------------------------------------------------------------
 # Collapse runs of 3+ blank lines to a single blank line.
 _tidy() {
@@ -350,59 +606,46 @@ _preserve_provenance() {
   ' "$oldb" "$newb"
 }
 
-# Atomic write + validate + changelog. Args: journey-name file op target note tmpfile
-_finalize() {
-  local name="$1" f="$2" op="$3" target="$4" note="$5" tmp="$6" author="$7"
-  # stamp last-modified
-  awk -v d="$(_today_utc)" '
-    BEGIN{fc=0}
-    /^---$/{fc++}
-    fc<2 && /^last-modified:/ { print "last-modified: " d; next }
-    { print }
-  ' "$tmp" > "$tmp.stamp" && mv "$tmp.stamp" "$tmp"
-
-  # validate the candidate before it touches the real file
-  if ! _validate_path "$tmp" "$name" 1 >/tmp/journey-validate.$$ 2>&1; then
-    cat /tmp/journey-validate.$$ >&2
-    rm -f "$tmp" /tmp/journey-validate.$$
-    die "commit rejected: result would be invalid (no changes written)"
-  fi
-  rm -f /tmp/journey-validate.$$
-  _tidy "$tmp" > "$tmp.tidy" && mv "$tmp.tidy" "$tmp"
-  mv "$tmp" "$f"
-
-  # changelog: per-journey sidecar TSV
-  local log="$JOURNEY_DIR/$name.log"
-  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(_now_utc)" "$author" "$name" "$op" "$target" "$note" >> "$log"
-  printf 'committed %s %s on %s — logged to %s\n' "$op" "$target" "$name" "$log"
-}
-
 cmd_commit() {
-  [ $# -ge 2 ] || die "usage: journey.sh commit <journey> <op> [args]   (op: insert-step|replace-step|remove-step|insert-milestone|remove-milestone)"
-  local name="$1" op="$2"; shift 2
-  local f; f="$(_journey_file "$name")"
+  [ $# -ge 2 ] || usage_die "usage: journey.sh commit <journey> <op> [args]   (op: insert-step|replace-step|remove-step|insert-milestone|remove-milestone|register-field)"
+  local name="${1%.md}" op="$2"; shift 2
+  _journey_file "$name" >/dev/null
 
   local anchor="" pos="" target="" note="" author="" blockfile="" new_id=""
   local -a pos_args=()
   while [ $# -gt 0 ]; do
     case "$1" in
-      --after)      pos="after"; anchor="$2"; shift 2;;
-      --before)     pos="before"; anchor="$2"; shift 2;;
-      --block-file) blockfile="$2"; shift 2;;
-      --note)       note="$2"; shift 2;;
-      --author)     author="$2"; shift 2;;
-      --*)          die "unknown flag: $1";;
+      --after)      [ $# -ge 2 ] || usage_die "--after needs a step id"; pos="after"; anchor="$2"; shift 2;;
+      --before)     [ $# -ge 2 ] || usage_die "--before needs a step id"; pos="before"; anchor="$2"; shift 2;;
+      --block-file) [ $# -ge 2 ] || usage_die "--block-file needs a path"; blockfile="$2"; shift 2;;
+      --note)       [ $# -ge 2 ] || usage_die "--note needs text"; note="$2"; shift 2;;
+      --author)     [ $# -ge 2 ] || usage_die "--author needs a name"; author="$2"; shift 2;;
+      --*)          usage_die "unknown flag: $1";;
       *)            pos_args+=("$1"); shift;;   # positionals (id; field+desc for register-field)
     esac
   done
   [ ${#pos_args[@]} -gt 0 ] && target="${pos_args[0]}"
   [ -n "$author" ] || author="$(_default_author)"
 
+  # usage checks that need no file content
+  case "$op" in
+    insert-step|insert-milestone) [ -n "$anchor" ] || usage_die "$op requires --after <id> or --before <id>";;
+    replace-step|remove-step)     [ -n "$target" ] || usage_die "$op requires a step id";;
+    remove-milestone)             [ -n "$target" ] || usage_die "remove-milestone requires a milestone id";;
+    register-field)
+      [ -n "${pos_args[0]:-}" ] || usage_die "register-field requires: <field_name> \"<description>\""
+      [ -n "${pos_args[1]:-}" ] || usage_die "register-field requires a description: register-field ${pos_args[0]} \"<description>\"";;
+    *) usage_die "unknown op: $op";;
+  esac
+
+  _write_prepare "$name"
+  local f="$W_FILE" tmp="$W_TMP"
+
   # block content (insert/replace) from --block-file or stdin
   local blk=""
   case "$op" in
     insert-step|replace-step|insert-milestone)
-      blk="$(mktemp)"
+      blk="$W_TMP.block"
       if [ -n "$blockfile" ]; then cp "$blockfile" "$blk"; else cat > "$blk"; fi
       # strip trailing blank lines from the supplied block
       awk 'NF{last=NR} {L[NR]=$0} END{for(i=1;i<=last;i++)print L[i]}' "$blk" > "$blk.t" && mv "$blk.t" "$blk"
@@ -410,17 +653,42 @@ cmd_commit() {
       ;;
   esac
 
-  local tmp; tmp="$(mktemp)"
+  # checks on the block itself (no lock needed)
+  case "$op" in
+    insert-step)
+      # the log target is the step being inserted, not the anchor it is placed next to
+      new_id="$(awk 'NF { if ($0 ~ /^### Step:/) { sub(/^### Step:[ \t]*/,""); gsub(/[ \t]+$/,""); print } exit }' "$blk")"
+      [ -n "$new_id" ] || die "insert-step: block must start with a '### Step: <id>' line"
+      [ -z "$target" ] || [ "$target" = "$new_id" ] || die "insert-step: id argument '$target' does not match the block's '### Step: $new_id'"
+      target="$new_id";;
+    insert-milestone)
+      new_id="$(awk 'NF { if ($0 ~ /^## Milestone:/) { sub(/^## Milestone:[ \t]*/,""); gsub(/[ \t]+$/,""); print } exit }' "$blk")"
+      [ -n "$new_id" ] || die "insert-milestone: block must start with a '## Milestone: <id>' line"
+      [ -z "$target" ] || [ "$target" = "$new_id" ] || die "insert-milestone: id argument '$target' does not match the block's '## Milestone: $new_id'"
+      target="$new_id";;
+    register-field)
+      local field="${pos_args[0]}"
+      target="$field"
+      # a custom field needs a <scope>_ prefix: validate only accepts a non-schema field
+      # name that has one, so an unprefixed name could be registered but never used
+      if ! printf '%s' "$field" | grep -qE '^[a-zA-Z][a-zA-Z0-9-]*_[a-zA-Z0-9_-]+$'; then
+        case "$field" in
+          *[!a-zA-Z0-9_-]*|[!a-zA-Z]*) die "register-field: invalid field name \"$field\" — use letters, digits, '-' and '_', starting with a letter, with a namespace prefix (e.g. team_urgency)";;
+          *_) die "register-field: \"$field\" is only a prefix — add the field name after it (e.g. ${field}urgency)";;
+          *) die "register-field: \"$field\" has no namespace prefix — custom fields are <scope>_<name> (team_ / vertical_ / experiment_ / any <scope>_), e.g. team_$field";;
+        esac
+      fi;;
+  esac
+
+  # ---- locked from here: every check and every op reads the snapshot ----
+  _write_lock
+  [ "$W_EXISTED" = 1 ] || die "no such journey: $name ($f)"
+  local snap="$W_SNAP"
 
   case "$op" in
     insert-step)
-      [ -n "$anchor" ] || die "insert-step requires --after <id> or --before <id>"
-      # the log target is the step being inserted, not the anchor it is placed next to
-      new_id="$(awk 'NF { if ($0 ~ /^### Step:/) { sub(/^### Step:[ \t]*/,""); gsub(/[ \t]+$/,""); print } exit }' "$blk")"
-      [ -n "$new_id" ] || { rm -f "$blk"; die "insert-step: block must start with a '### Step: <id>' line"; }
-      [ -z "$target" ] || [ "$target" = "$new_id" ] || { rm -f "$blk"; die "insert-step: id argument '$target' does not match the block's '### Step: $new_id'"; }
-      grep -qxF "### Step: $new_id" "$f" && { rm -f "$blk"; die "insert-step: step id already exists: $new_id"; }
-      target="$new_id"
+      grep -qxF "### Step: $new_id" "$snap" && die "insert-step: step id already exists: $new_id"
+      grep -qE "^### Step: $anchor$" "$snap" || die "insert-step: anchor step not found: $anchor"
       awk -v id="$anchor" -v pos="$pos" -v bf="$blk" '
         BEGIN{ while((getline l<bf)>0) B[++nb]=l }
         function emit(){ print ""; for(i=1;i<=nb;i++) print B[i] }
@@ -432,54 +700,43 @@ cmd_commit() {
         END{ if(pos=="after" && seen==1){ emit() }
              if(!found && pos=="before" && !done){ exit 3 }
              if(!found && pos=="after" && seen==0){ exit 3 } }
-      ' "$f" > "$tmp" || { rm -f "$tmp" "$blk"; die "insert-step: anchor step not found: $anchor"; }
-      # mark found for before-case
-      grep -qE "^### Step: $anchor$" "$f" || { rm -f "$tmp" "$blk"; die "insert-step: anchor step not found: $anchor"; }
+      ' "$snap" > "$tmp" || die "insert-step: anchor step not found: $anchor"
       [ -z "$note" ] && note="inserted step $pos $anchor"
       ;;
 
     replace-step)
-      [ -n "$target" ] || die "replace-step requires a step id"
-      grep -qE "^### Step: $target$" "$f" || { rm -f "$tmp" "$blk"; die "replace-step: step not found: $target"; }
+      grep -qE "^### Step: $target$" "$snap" || die "replace-step: step not found: $target"
       # extract old block for provenance preservation
-      local oldb; oldb="$(mktemp)"
+      local oldb="$W_TMP.old"
       awk -v id="$target" '
         $0 ~ ("^### Step: " id "$") { grab=1 }
         grab==1 && NR>1 && ($0 ~ /^### Step:/ || $0 ~ /^## Milestone:/ || $0=="---") && !(($0 ~ ("^### Step: " id "$"))) { if(started)exit }
         grab==1 { if(started && ($0 ~ /^### Step:/ && $0 !~ ("^### Step: " id "$"))) exit; print; started=1 }
-      ' "$f" > "$oldb"
+      ' "$snap" > "$oldb"
       _preserve_provenance "$oldb" "$blk" > "$blk.merged" && mv "$blk.merged" "$blk"
-      rm -f "$oldb"
       awk -v id="$target" -v bf="$blk" '
         BEGIN{ while((getline l<bf)>0) B[++nb]=l }
         skip==1 { if($0 ~ /^### Step:/ || $0 ~ /^## Milestone:/ || $0=="---"){skip=0} else next }
         $0 ~ ("^### Step: " id "$") { for(i=1;i<=nb;i++)print B[i]; print ""; skip=1; found=1; next }
         { print }
         END{ if(!found) exit 3 }
-      ' "$f" > "$tmp" || { rm -f "$tmp" "$blk"; die "replace-step: step not found: $target"; }
+      ' "$snap" > "$tmp" || die "replace-step: step not found: $target"
       [ -z "$note" ] && note="replaced step $target"
       ;;
 
     remove-step)
-      [ -n "$target" ] || die "remove-step requires a step id"
-      grep -qE "^### Step: $target$" "$f" || { rm -f "$tmp" "$blk"; die "remove-step: step not found: $target"; }
+      grep -qE "^### Step: $target$" "$snap" || die "remove-step: step not found: $target"
       awk -v id="$target" '
         skip==1 { if($0 ~ /^### Step:/ || $0 ~ /^## Milestone:/ || $0=="---"){skip=0} else next }
         $0 ~ ("^### Step: " id "$") { skip=1; found=1; next }
         { print }
         END{ if(!found) exit 3 }
-      ' "$f" > "$tmp" || { rm -f "$tmp"; die "remove-step: step not found: $target"; }
+      ' "$snap" > "$tmp" || die "remove-step: step not found: $target"
       [ -z "$note" ] && note="removed step $target"
       ;;
 
     insert-milestone)
-      [ -n "$anchor" ] || die "insert-milestone requires --after <id> or --before <id>"
-      # the log target is the milestone being inserted, not the anchor it is placed next to
-      new_id="$(awk 'NF { if ($0 ~ /^## Milestone:/) { sub(/^## Milestone:[ \t]*/,""); gsub(/[ \t]+$/,""); print } exit }' "$blk")"
-      [ -n "$new_id" ] || { rm -f "$blk"; die "insert-milestone: block must start with a '## Milestone: <id>' line"; }
-      [ -z "$target" ] || [ "$target" = "$new_id" ] || { rm -f "$blk"; die "insert-milestone: id argument '$target' does not match the block's '## Milestone: $new_id'"; }
-      grep -qxF "## Milestone: $new_id" "$f" && { rm -f "$blk"; die "insert-milestone: milestone id already exists: $new_id"; }
-      target="$new_id"
+      grep -qxF "## Milestone: $new_id" "$snap" && die "insert-milestone: milestone id already exists: $new_id"
       awk -v id="$anchor" -v pos="$pos" -v bf="$blk" '
         BEGIN{ while((getline l<bf)>0) B[++nb]=l }
         function emit(){ print ""; print "---"; print ""; for(i=1;i<=nb;i++) print B[i] }
@@ -488,40 +745,26 @@ cmd_commit() {
         seen==1 && $0 ~ /^## Milestone:/ && pos=="after" { emit(); seen=2; print; next }
         { print }
         END{ if(pos=="after" && seen==1) emit(); if(!found) exit 3 }
-      ' "$f" > "$tmp" || { rm -f "$tmp" "$blk"; die "insert-milestone: anchor not found: $anchor"; }
+      ' "$snap" > "$tmp" || die "insert-milestone: anchor not found: $anchor"
       [ -z "$note" ] && note="inserted milestone $pos $anchor"
       ;;
 
     remove-milestone)
-      [ -n "$target" ] || die "remove-milestone requires a milestone id"
-      grep -qE "^## Milestone: $target$" "$f" || { rm -f "$tmp"; die "remove-milestone: not found: $target"; }
+      grep -qE "^## Milestone: $target$" "$snap" || die "remove-milestone: not found: $target"
       awk -v id="$target" '
         skip==1 { if($0 ~ /^## Milestone:/){skip=0} else next }
         $0 ~ ("^## Milestone: " id "$") { skip=1; found=1; next }
         { print }
         END{ if(!found) exit 3 }
-      ' "$f" > "$tmp" || { rm -f "$tmp"; die "remove-milestone: not found: $target"; }
+      ' "$snap" > "$tmp" || die "remove-milestone: not found: $target"
       [ -z "$note" ] && note="removed milestone $target"
       ;;
 
     register-field)
-      local field="${pos_args[0]:-}" desc="${pos_args[1]:-}"
-      [ -n "$field" ] || die "register-field requires: <field_name> \"<description>\""
-      [ -n "$desc" ]  || die "register-field requires a description: register-field $field \"<description>\""
-      target="$field"
-      # a custom field needs a <scope>_ prefix: validate only accepts a non-schema field
-      # name that has one, so an unprefixed name could be registered but never used
-      if ! printf '%s' "$field" | grep -qE '^[a-zA-Z][a-zA-Z0-9-]*_[a-zA-Z0-9_-]+$'; then
-        rm -f "$tmp"
-        case "$field" in
-          *[!a-zA-Z0-9_-]*|[!a-zA-Z]*) die "register-field: invalid field name \"$field\" — use letters, digits, '-' and '_', starting with a letter, with a namespace prefix (e.g. team_urgency)";;
-          *_) die "register-field: \"$field\" is only a prefix — add the field name after it (e.g. ${field}urgency)";;
-          *) die "register-field: \"$field\" has no namespace prefix — custom fields are <scope>_<name> (team_ / vertical_ / experiment_ / any <scope>_), e.g. team_$field";;
-        esac
-      fi
+      local desc="${pos_args[1]}"
       # idempotency: already in the preamble custom-fields block?
-      if awk -v ff="$field" 'BEGIN{fc=0} /^---$/{fc++} fc==1 && $0 ~ ("^[ \t]*-[ \t]*" ff ":") {print "Y"; exit}' "$f" | grep -q Y; then
-        rm -f "$tmp"; die "custom field already registered: $field"
+      if awk -v ff="$field" 'BEGIN{fc=0} /^---$/{fc++} fc==1 && $0 ~ ("^[ \t]*-[ \t]*" ff ":") {print "Y"; exit}' "$snap" | grep -q Y; then
+        die "custom field already registered: $field"
       fi
       awk -v field="$field" -v desc="$desc" '
         BEGIN{ fc=0; inserted=0; has_cf=0; in_cf=0 }
@@ -544,15 +787,12 @@ cmd_commit() {
           print; next
         }
         { print }
-      ' "$f" > "$tmp"
+      ' "$snap" > "$tmp"
       [ -z "$note" ] && note="registered custom field $field"
       ;;
-
-    *) rm -f "$tmp" "$blk" 2>/dev/null || true; die "unknown op: $op";;
   esac
 
-  [ -n "${blk:-}" ] && rm -f "$blk" 2>/dev/null || true
-  _finalize "$name" "$f" "$op" "$target" "$note" "$tmp" "$author"
+  _write_finish "$op" "$target" "$note" "$author"
 }
 
 # ---------------------------------------------------------------------------
@@ -560,37 +800,38 @@ cmd_commit() {
 # ---------------------------------------------------------------------------
 # The LLM composes the full initial journey (preamble + milestones + steps); the
 # script validates it, writes it, and logs a `create` entry. Refuses to clobber an
-# existing journey — use `commit` to edit that.
+# existing journey — use `commit` to edit that. The check is made under the lock,
+# so two concurrent creators cannot overwrite each other.
 cmd_new() {
-  [ $# -ge 1 ] || die "usage: journey.sh new <name>   (full journey markdown via --block-file or stdin)"
+  [ $# -ge 1 ] || usage_die "usage: journey.sh new <name>   (full journey markdown via --block-file or stdin)"
   local name="$1"; shift
   local note="" author="" blockfile=""
   while [ $# -gt 0 ]; do
     case "$1" in
-      --block-file) blockfile="$2"; shift 2;;
-      --note)       note="$2"; shift 2;;
-      --author)     author="$2"; shift 2;;
-      --*)          die "unknown flag: $1";;
-      *)            die "unexpected arg: $1";;
+      --block-file) [ $# -ge 2 ] || usage_die "--block-file needs a path"; blockfile="$2"; shift 2;;
+      --note)       [ $# -ge 2 ] || usage_die "--note needs text"; note="$2"; shift 2;;
+      --author)     [ $# -ge 2 ] || usage_die "--author needs a name"; author="$2"; shift 2;;
+      --*)          usage_die "unknown flag: $1";;
+      *)            usage_die "unexpected arg: $1";;
     esac
   done
   [ -n "$author" ] || author="$(_default_author)"
   name="${name%.md}"
-  local f="$JOURNEY_DIR/$name.md"
-  [ -f "$f" ] && die "journey already exists: $name (use 'commit' to edit it)"
-  mkdir -p "$JOURNEY_DIR"
-  local tmp; tmp="$(mktemp)"
-  if [ -n "$blockfile" ]; then cp "$blockfile" "$tmp"; else cat > "$tmp"; fi
-  [ -s "$tmp" ] || { rm -f "$tmp"; die "empty journey content (provide via --block-file or stdin)"; }
+  [ -f "$JOURNEY_DIR/$name.md" ] && die "journey already exists: $name (use 'commit' to edit it)"
+  _write_prepare "$name"
+  if [ -n "$blockfile" ]; then cp "$blockfile" "$W_TMP"; else cat > "$W_TMP"; fi
+  [ -s "$W_TMP" ] || die "empty journey content (provide via --block-file or stdin)"
+  _write_lock
+  [ "$W_EXISTED" = 0 ] || die "journey already exists: $name (use 'commit' to edit it)"
   [ -z "$note" ] && note="created journey"
-  _finalize "$name" "$f" "create" "$name" "$note" "$tmp" "$author"
+  _write_finish "create" "$name" "$note" "$author"
 }
 
 # ---------------------------------------------------------------------------
 # search — free text across the dataset, with step context
 # ---------------------------------------------------------------------------
 cmd_search() {
-  [ $# -ge 1 ] || die "usage: journey.sh search <text>"
+  [ $# -ge 1 ] || usage_die "usage: journey.sh search <text>"
   local pat="$1" any=0
   shopt -s nullglob
   for f in "$JOURNEY_DIR"/*.md; do
@@ -617,7 +858,7 @@ cmd_search() {
 #   field:<name>          steps that have field <name>
 #   missing:<name>        steps that lack field <name>
 cmd_query() {
-  [ $# -ge 1 ] || die "usage: journey.sh query '<filter>'   (failure-no-recovery|moment-no-evidence|user-modified|persona:X|field:X|missing:X)"
+  [ $# -ge 1 ] || usage_die "usage: journey.sh query '<filter>'   (failure-no-recovery|moment-no-evidence|user-modified|persona:X|field:X|missing:X)"
   local filter="$1" mode arg
   case "$filter" in
     persona:*) mode="persona"; arg="${filter#persona:}";;
@@ -679,7 +920,7 @@ cmd_audit() {
       --since)   since="$2"; shift 2;;
       --author)  author="$2"; shift 2;;
       --target)  target="$2"; shift 2;;
-      *) die "audit: unknown arg: $1";;
+      *) usage_die "audit: unknown arg: $1";;
     esac
   done
   shopt -s nullglob
@@ -717,7 +958,7 @@ cmd_whoami() {
 }
 
 cmd_set_author() {
-  [ $# -ge 1 ] || die "usage: journey.sh set-author <name>"
+  [ $# -ge 1 ] || usage_die "usage: journey.sh set-author <name>"
   local name="$1" cf dir
   cf="$(_author_file)"; dir="$(dirname "$cf")"
   mkdir -p "$dir"
@@ -832,7 +1073,7 @@ cmd_theme() {
       --clear)       clear=1; shift; show=0 ;;
       --init)        init=1; shift; show=0 ;;
       --no-switcher) no_switcher=1; shift ;;
-      -*)            die "theme: unknown flag: $1" ;;
+      -*)            usage_die "theme: unknown flag: $1" ;;
       *)             file="$1"; shift ;;
     esac
   done
@@ -1037,7 +1278,7 @@ main() {
     set-author) cmd_set_author "$@";;
     theme)      cmd_theme "$@";;
     help|-h|--help) usage;;
-    *) die "unknown command: $cmd (try: journey.sh help)";;
+    *) usage_die "unknown command: $cmd (try: journey.sh help)";;
   esac
 }
 
