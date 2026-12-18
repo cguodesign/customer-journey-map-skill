@@ -25,6 +25,7 @@ Chinese and you need to map the user's words to a field, or to label fields in a
 | `description` | 描述 | 说明, 简介 |
 | `persona` | 角色 | 参与者, 谁 |
 | `milestone` | 阶段 | 里程碑, 环节 |
+| `format` | 格式版本 | 文件格式, 格式号 |
 | `emotion` | 情绪 | 感受, 心情, 情感 |
 | `emotionValence` | 情绪分值 | 情绪评分, 情绪正负, 情感倾向 |
 | `emotionIntensity` | 情绪强度 | 强烈程度 |

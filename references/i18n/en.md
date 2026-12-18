@@ -25,6 +25,7 @@ English and you need to map the user's words to a field, or to label fields in a
 | `description` | Description | summary |
 | `persona` | Persona | actor, who |
 | `milestone` | Milestone | stage, phase |
+| `format` | Format version | file format, format number |
 | `emotion` | Emotion | feeling, mood |
 | `emotionValence` | Emotion score | valence, sentiment score, emotional rating |
 | `emotionIntensity` | Emotion intensity | intensity, strength of feeling |
@@ -111,7 +112,7 @@ English and you need to map the user's words to a field, or to label fields in a
 | `optionality` | Optionality | optional, required or optional |
 | `message` | Message | copy, what we say, communication |
 | `tone` | Tone | voice, tone of voice |
-| `contentType` | Content type | format, content format |
+| `contentType` | Content type | content format, kind of content |
 | `cta` | Call to action | CTA, button |
 | `accessibilityBarrier` | Accessibility barrier | accessibility, a11y, disability barrier |
 | `inclusionConsideration` | Inclusion | inclusion consideration, who is excluded |

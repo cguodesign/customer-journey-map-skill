@@ -89,7 +89,7 @@ _default_author() { _resolve_author | cut -f1; }
 _now_utc() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 _today_utc() { date -u +%Y-%m-%d; }
 
-# Extract the field vocabulary from the schema (cached on mtime). A field name is
+# Extract the field vocabulary from the schema (cached per schema content). A field name is
 # any first-column table cell wrapped entirely in backticks, not ending in `_`
 # (those are custom-field namespace prefixes, not fields).
 _field_list() {
@@ -100,14 +100,23 @@ _field_list() {
   # then read each other's field table.
   key="$( { printf '%s\n' "$JOURNEY_SCHEMA"; cksum < "$JOURNEY_SCHEMA"; } | cksum | tr ' ' '-')"
   dir="$(_cache_root)/fields"
-  cache="$dir/fields-$key.txt"
+  cache="$dir/fields2-$key.txt"   # fields2: name + since
   if [ ! -f "$cache" ]; then
     mkdir -p "$dir"
+    # one line per word: <name> TAB <since> (the table's Since column; 0.1 when
+    # a table has none)
     awk -F'|' '
-      /^\|/ {
+      !/^\|/ { sc = 0; next }
+      { for (i = 2; i < NF; i++) { h = $i; gsub(/^[ \t]+|[ \t]+$/, "", h); if (h == "Since") { sc = i; next } } }
+      {
         c=$2; gsub(/^[ \t]+|[ \t]+$/,"",c)
-        if (c ~ /^`[^`]+`$/) { name=c; gsub(/`/,"",name); if (name !~ /_$/) print name }
-      }' "$JOURNEY_SCHEMA" | sort -u > "$cache.$$"
+        if (c ~ /^`[^`]+`$/) {
+          name=c; gsub(/`/,"",name); if (name ~ /_$/) next
+          s = ""; if (sc) { s = $sc; gsub(/^[ \t]+|[ \t]+$/, "", s) }
+          if (!(name in S) || S[name] == "") S[name] = s
+        }
+      }
+      END { for (n in S) printf "%s\t%s\n", n, (S[n] != "" ? S[n] : "0.1") }' "$JOURNEY_SCHEMA" | sort > "$cache.$$"
     mv -f "$cache.$$" "$cache"
   fi
   printf '%s' "$cache"
@@ -127,7 +136,7 @@ _validate_path() {
   packs=("$JOURNEY_I18N_DIR"/*.md)
   shopt -u nullglob
   LC_ALL=C awk -v FNAME="$disp" -v quiet="$quiet" -v VF="$fields" -v JF="$f" '
-    FILENAME==VF { if ($0!="") { vocab[$0]=1; vnorm[norm($0)]=$0 } next }
+    FILENAME==VF { if ($0!="") { split($0,X,"\t"); vocab[X[1]]=1; since[X[1]]=X[2]; vnorm[norm(X[1])]=X[1] } next }
     # language-pack rows: | `field` | Label | synonym, synonym |
     FILENAME!=JF {
       if ($0 !~ /^\|[ \t]*`[^`]+`[ \t]*\|/) next
@@ -140,6 +149,10 @@ _validate_path() {
     }
 
     function add(l,m){ NE++; EL[NE]=l; EM[NE]=m }
+    # versions compare as <major>.<minor>, each part a whole number (0.10 > 0.9)
+    function vcmp(a,b,  A,B){ split(a,A,"."); split(b,B,"."); if (A[1]+0!=B[1]+0) return (A[1]+0<B[1]+0)?-1:1; if (A[2]+0!=B[2]+0) return (A[2]+0<B[2]+0)?-1:1; return 0 }
+    # the format the words in the file need: the highest Since among them
+    function need(v){ if (v!="" && (REQ=="" || vcmp(v,REQ)>0)) REQ=v }
     BEGIN { split("next previous recoveryPath branchCondition parallelPath",LF," "); for (i in LF) linkf[LF[i]]=1 }
     # normalized form for lookups: ASCII lowercase, no spaces/_/-/./apostrophes
     function norm(s){ s=tolower(s); gsub(/[ \t_.\047-]/,"",s); gsub(/’/,"",s); return s }
@@ -212,6 +225,8 @@ _validate_path() {
         if ($0 ~ /^created:/)       p_c=1
         if ($0 ~ /^last-modified:/) p_l=1
         if ($0 ~ /^personas:/)      p_p=1
+        if ($0 ~ /^format:/) { fv=$0; sub(/^format:[ \t]*/,"",fv); sub(/[ \t]+$/,"",fv); hasf=1; fl=FNR }
+        if (match($0,/^[a-z][a-zA-Z0-9-]*:/)) { pk=substr($0,1,RLENGTH-1); if (pk in vocab) need(since[pk]) }
         next
       }
 
@@ -248,6 +263,7 @@ _validate_path() {
       # --- top-level field line within a milestone/step ---
       if ($0 ~ /^- [a-zA-Z][a-zA-Z0-9_-]*:/) {
         fname=$0; sub(/^- /,"",fname); sub(/:.*/,"",fname)
+        if (fname in vocab) need(since[fname])
         if (ctx=="milestone") {
           if (fname=="title") hT=1
           if (fname=="description") hD=1
@@ -305,6 +321,10 @@ _validate_path() {
       for (i=1;i<=NR2;i++) if (!(RT[i] in sseen)) add(RL[i],"dangling cross-ref: → " RT[i] " (no such step)")
       ns=0; for (k in sseen) ns++
       nm=0; for (k in mseen) nm++
+      # the format key: <major>.<minor>, and no older than the words need
+      F = hasf ? fv : "0.2"
+      if (hasf && fv !~ /^[0-9]+\.[0-9]+$/) add(fl, "format must be <major>.<minor> (e.g. 0.3): \"" fv "\"")
+      else if (REQ!="" && vcmp(F,REQ)<0) add(hasf?fl:1, "format " F " is older than the words in this file need (" REQ "); any journey.sh write sets it")
       if (NE==0) { if (!quiet) printf "0\t0\tOK: %s (%d steps, %d milestones)\n", FNAME, ns, nm; exit 0 }
       # one record per message, keyed by line then by the order found; sort(1)
       # puts them in line order (an in-awk sort is O(N^2) on a big file)
@@ -573,6 +593,11 @@ _write_finish() {
   # every write made git merges of the same journey from two machines conflict
   # on that line every time). The log holds the real write times.
 
+  # format = max(the file's format, what its words need); never lower
+  local exfmt
+  if [ "$W_EXISTED" = 1 ]; then exfmt="$(_file_format "$W_SNAP")"; else exfmt="$(_file_format "$W_TMP")"; fi
+  _stamp_format "$W_TMP" "$exfmt"
+
   # validate the candidate before it touches the real file
   if ! _validate_path "$W_TMP" "$W_NAME" 1 > "$W_TMP.val" 2>&1; then
     cat "$W_TMP.val" >&2
@@ -664,6 +689,50 @@ _file_format() {
   awk '$0 == "---" { fc++; if (fc == 2) exit; next }
        fc == 1 && /^format:/ { v = $0; sub(/^format:[ \t]*/, "", v); sub(/[ \t]+$/, "", v); print v; found = 1; exit }
        END { if (!found) print "0.2" }' "$1" 2>/dev/null || printf '0.2'
+}
+
+# Versions compare as <major>.<minor>, each part a whole number: as one number
+# 1.10 would equal 1.1, as strings "1.10" < "1.9".
+_vcmp() {   # prints -1, 0 or 1
+  awk -v a="$1" -v b="$2" 'BEGIN { split(a,A,"."); split(b,B,".")
+    if (A[1]+0 != B[1]+0) { print (A[1]+0 < B[1]+0) ? -1 : 1; exit }
+    if (A[2]+0 != B[2]+0) { print (A[2]+0 < B[2]+0) ? -1 : 1; exit }
+    print 0 }'
+}
+
+# The format a file's words need: the highest Since (journey.schema.md) among
+# its preamble keys and fields, counting the format key itself (a write always
+# writes it).
+_format_required() {
+  local fields; fields="$(_field_list)"
+  awk -F'\t' -v VF="$fields" '
+    function vcmp(a,b,  A,B){ split(a,A,"."); split(b,B,"."); if (A[1]+0!=B[1]+0) return (A[1]+0<B[1]+0)?-1:1; if (A[2]+0!=B[2]+0) return (A[2]+0<B[2]+0)?-1:1; return 0 }
+    function need(v){ if (v != "" && vcmp(v, R) > 0) R = v }
+    BEGIN { R = "0.1" }
+    FILENAME == VF { S[$1] = $2; next }
+    $0 == "---" { fc++; next }
+    fc == 1 { if (match($0, /^[a-z][a-zA-Z0-9-]*:/)) { k = substr($0, 1, RLENGTH - 1); if (k in S) need(S[k]) } next }
+    /^- [a-zA-Z][a-zA-Z0-9_-]*:/ { k = $0; sub(/^- /, "", k); sub(/:.*/, "", k); if (k in S) need(S[k]) }
+    END { if ("format" in S) need(S["format"]); print R }
+  ' "$fields" "$1"
+}
+
+# Set the preamble's format to max(<existing>, what the words need). It never
+# goes down, and does not rise just because a newer journey.sh wrote the file.
+_stamp_format() {   # <file> <existing format>
+  local req want
+  req="$(_format_required "$1")"
+  want="$2"; [ "$(_vcmp "$req" "$want")" = 1 ] && want="$req"
+  # an existing format line is updated in place; otherwise it goes right after
+  # journey: (or at the end of the preamble)
+  local has=0
+  if awk '$0 == "---" { fc++; if (fc == 2) exit } fc == 1 && /^format:/ { f = 1; exit } END { exit !f }' "$1"; then has=1; fi
+  awk -v v="$want" -v has="$has" '
+    $0 == "---" { fc++; if (fc == 2 && !done) { print "format: " v; done = 1 } print; next }
+    fc == 1 && /^format:/ { print "format: " v; done = 1; next }
+    { print }
+    fc == 1 && !has && /^journey:/ && !done { print "format: " v; done = 1 }
+  ' "$1" > "$1.fmt" && mv "$1.fmt" "$1"
 }
 
 # Read a log as a graph. mode=heads prints one line per head:

@@ -25,6 +25,7 @@ Japanese and you need to map the user's words to a field, or to label fields in 
 | `description` | 説明 | 概要 |
 | `persona` | ペルソナ | 関係者, 誰 |
 | `milestone` | フェーズ | マイルストーン, 段階, ステージ |
+| `format` | フォーマット版 | 形式バージョン |
 | `emotion` | 感情 | 気持ち, 心情 |
 | `emotionValence` | 感情スコア | 感情の正負, 感情評価 |
 | `emotionIntensity` | 感情の強さ | 強度 |
