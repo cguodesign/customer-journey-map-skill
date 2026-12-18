@@ -317,7 +317,14 @@ _validate_path() {
 
 cmd_validate() {
   [ $# -ge 1 ] || usage_die "usage: journey.sh validate <journey>"
-  local f; f="$(_journey_file "$1")"
+  local f attr name="${1%.md}"; f="$(_journey_file "$1")"
+  # inside git: is the log merged with merge=union? (a warning, not an error)
+  attr="$(_log_merge_attr "$name")"
+  case "$attr" in
+    ''|union) ;;
+    unspecified) printf 'WARN %s: git has no merge=union rule for .journey/%s.log yet: logs appended on two machines will conflict when merged (the next write adds .journey/.gitattributes)\n' "$name" "$name";;
+    *) printf 'WARN %s: git merges .journey/%s.log with merge=%s, not union: logs appended on two machines will conflict when merged (a rule with higher precedence, e.g. in .git/info/attributes, overrides .journey/.gitattributes)\n' "$name" "$name" "$attr";;
+  esac
   _validate_path "$f" "$1" 0
 }
 
@@ -520,9 +527,29 @@ _write_prepare() {
   trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
 }
 
+# git: .journey/*.log must merge with merge=union, or two machines appending to
+# the same log conflict on every merge. A rule in the repository's root
+# .gitattributes does not reach a .journey/ in a subdirectory, so the rule lives
+# in .journey/.gitattributes, written on the first write that finds it missing
+# (the user's own configuration is never touched). Whether it is in effect is
+# asked of git (git check-attr), not read off the file.
+_log_merge_attr() {   # prints the merge attribute git applies to <name>.log, or nothing outside git
+  command -v git >/dev/null 2>&1 || return 0
+  git -C "$JOURNEY_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 0
+  git -C "$JOURNEY_DIR" check-attr merge -- "$1.log" 2>/dev/null | awk -F': ' '{print $NF}'
+}
+_ensure_gitattributes() {
+  local ga="$JOURNEY_DIR/.gitattributes"
+  [ -f "$ga" ] && grep -qxF '*.log merge=union' "$ga" && return 0
+  [ "$(_log_merge_attr "$1")" = union ] && return 0   # an equivalent rule is in effect
+  if [ -s "$ga" ] && [ -n "$(tail -c 1 "$ga")" ]; then printf '\n' >> "$ga"; fi
+  printf '*.log merge=union\n' >> "$ga"
+}
+
 # Lock, then read the snapshot every op builds from.
 _write_lock() {
   _lock_acquire "$W_NAME"
+  _ensure_gitattributes "$W_NAME"
   W_SNAP="$W_TMP.snap"
   if [ -f "$W_FILE" ]; then
     cp "$W_FILE" "$W_SNAP"; W_EXISTED=1
