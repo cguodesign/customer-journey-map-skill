@@ -481,11 +481,11 @@ _machine_id() {
 _new_entry_id() { printf '%s-%s-%s' "$(date -u +%Y%m%dT%H%M%SZ)" "$(printf '%s' "$MID" | cut -c1-6)" "$(_rand_hex 4)"; }
 
 # Test hook: JOURNEY_DEBUG_PAUSE=<phase>:<file>. On reaching <phase> the writer
-# creates <file>.at and waits while <file> exists (at most 60 s).
+# writes its pid to <file>.at and waits while <file> exists (at most 60 s).
 _debug_pause() {
   local spec="${JOURNEY_DEBUG_PAUSE:-}" i=0
   [ -n "$spec" ] && [ "${spec%%:*}" = "$1" ] || return 0
-  : > "${spec#*:}.at"
+  printf "%s\n" "$$" > "${spec#*:}.at"   # the writer's pid, for a test that kills it
   while [ -e "${spec#*:}" ] && [ $i -lt 1200 ]; do sleep 0.05; i=$((i+1)); done
   return 0
 }
@@ -1817,7 +1817,7 @@ ENV
   JOURNEY_AUTHOR_FILE  saved-author file (default $XDG_CONFIG_HOME/journey-skill/author)
   XDG_CACHE_HOME       per-user cache (field table, machine id): <dir>/journey-skill (default ~/.cache)
   JOURNEY_LOCK_TIMEOUT seconds to wait for a journey's lock before exit 5 (default 10)
-  JOURNEY_DEBUG_PAUSE  testing hook: <phase>:<file> — at <phase> (snapshot | logged) create
+  JOURNEY_DEBUG_PAUSE  testing hook: <phase>:<file> — at <phase> (snapshot | logged) write the pid to
                        <file>.at and wait while <file> exists
 EOF
 }
