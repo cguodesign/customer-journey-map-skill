@@ -55,7 +55,8 @@ custom-fields:
 |-------|----------|-------------|
 | `journey` | yes | Journey name/title |
 | `created` | yes | ISO date of creation |
-| `last-modified` | yes | ISO date of last modification |
+| `last-modified` | yes | Reference date, set to `created` when the journey is created; may be stale. Change it by hand if you like; `journey.sh` does not update it (the changelog has the real write times) |
+| `format` | no | Format version, `<major>.<minor>`, written by `journey.sh` (see "Format versioning"). A file without it is format `0.2` |
 | `personas` | yes | Array of persona objects (name, role, type) |
 | `structure` | no | Hierarchy description (default: `Journey > Milestone > Step`) |
 | `active-categories` | no | Which optional field categories are active (omit = organic mode) |
@@ -393,7 +394,24 @@ active-categories: [emotional, service-layers, failure, temporal]
 
 ## Format versioning
 
-This format is version `0.1`. The version is not written into journey files — it's implied by the skill version that produced them. Future format changes will be backward-compatible (additive fields, not breaking structure).
+This document describes format `0.3`. The version is written into the preamble as `format: 0.3` by `journey.sh` (a file without the key is format `0.2`). Each word — field name or preamble key — has the version it first appeared in (the **Since** column of `journey.schema.md`), and a write sets `format` to the higher of the file's current value and what its words need, so it only rises when a newer word is used and never goes down. Versions compare as major, then minor, each as a whole number.
+
+What a version of the skill does with a file of another format:
+
+| The file's format, compared to the skill's | `validate` | Writes |
+|---|---|---|
+| Newer major | Checks structure only; exit code 6 | Refused (exit 6): update the skill |
+| Same major, newer minor | Words it does not know are warnings when the line is already in the file, errors in a line the write adds | Allowed; unknown fields are kept (`replace-step` puts them back if the new block leaves them out) |
+| Same or older | Unknown words are errors | Normal |
+
+Before 1.0 there is no compatibility promise between versions: 0.2 reads a 0.3 file, but 0.3 changed the changelog format (see `scripts/README.md`), and 0.2's `audit` cannot read the new rows.
+
+## Sharing a journey: concurrent writers and git
+
+- Writes go through `journey.sh`, which locks the journey while it writes (`.journey/.locks/`), builds the result from what it read under the lock, and re-checks the file right before replacing it. A change made by something that does not lock (an editor, `git pull`, an older version of the skill) in the meantime stops the write with exit code 3 instead of being overwritten — except in the last instant before the replace (one file check), which a shell script cannot close: avoid editing a journey by hand while an agent writes it.
+- `.journey/.locks/` and `.journey/.tmp/` are local and ignored by git. `.journey/.gitattributes` (written by `journey.sh`) makes git merge the changelogs line by line (`merge=union`), so changelogs appended on two machines merge without conflicts.
+- Sync journeys between machines through git. Sync folders such as iCloud Drive or Dropbox create "conflicted copy" files and do not keep locks working; they are not supported. Keep `.journey/` on a local disk or in a git working tree.
+- Two people editing the same step on two machines get a normal git conflict in the journey file; resolve it, then run `journey.sh validate` and `verify-log`.
 
 ---
 

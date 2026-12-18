@@ -2,7 +2,7 @@
 #
 # journey.sh — the deterministic toolbelt for the Journey Skill.
 #
-# One bash dispatcher (POSIX shell + awk/grep/sed, no Python/Node) that does the
+# One bash dispatcher (bash 3.2 + awk/grep/sed, no Python/Node) that does the
 # mechanical work the LLM should not: place, validate, log, query. The LLM decides
 # *what* (composes node blocks, writes prose); this script enforces *how*
 # (placement, validation, logging, search). See scripts/README.md for the design.
@@ -13,6 +13,8 @@
 #   query    '<filter>'                structured filters across the dataset
 #   search   <text>                    free-text search with step context
 #   audit    [filters]                 read the changelogs (who / what / when)
+#   show-step <journey> <id>           a block, its hash and the file rev
+#   verify-log <journey>               check a changelog reads as one history
 #   help                               this message
 #
 set -euo pipefail
@@ -1777,6 +1779,13 @@ COMMIT OPS
   remove-milestone <id>
   register-field   <scope>_<name> "<description>"  (adds to preamble custom-fields; prefix required)
   common flags: --note <text>  --author <name>
+                --expect <rev>          refuse (exit 3) unless the file is at this rev
+                --expect-block <hash>   replace-step / remove-step / remove-milestone: refuse
+                                        (exit 3) if the target block changed (hash: show-step)
+
+EXIT CODES
+  0 ok   1 invalid content or argument   2 usage   3 conflict (file or block changed)
+  4 ambiguous   5 lock timed out or broken   6 the file needs a newer journey.sh (read-only)
 
 THEME
   --init                 write/refresh the shipped token layer into the file
@@ -1796,6 +1805,10 @@ ENV
   JOURNEY_SCHEMA       schema file (default <script>/../references/journey.schema.md)
   JOURNEY_I18N_DIR     language packs validate reads for suggestions (default <script>/../references/i18n)
   JOURNEY_AUTHOR_FILE  saved-author file (default $XDG_CONFIG_HOME/journey-skill/author)
+  XDG_CACHE_HOME       per-user cache (field table, machine id): <dir>/journey-skill (default ~/.cache)
+  JOURNEY_LOCK_TIMEOUT seconds to wait for a journey's lock before exit 5 (default 10)
+  JOURNEY_DEBUG_PAUSE  testing hook: <phase>:<file> — at <phase> (snapshot | logged) create
+                       <file>.at and wait while <file> exists
 EOF
 }
 
