@@ -501,7 +501,7 @@ _lock_release() {
   LOCK_OWNER=""
 }
 
-W_KEY="" W_NAME="" W_FILE="" W_TMPD="" W_EID="" W_TMP="" W_SNAP="" W_REV="" W_EXISTED=0
+W_AUTHOR="" W_KEY="" W_NAME="" W_FILE="" W_TMPD="" W_EID="" W_TMP="" W_SNAP="" W_REV="" W_EXISTED=0
 _write_cleanup() {
   _lock_release
   [ -z "$W_TMP" ] || rm -f "$W_TMP" "$W_TMP".* 2>/dev/null || true
@@ -531,14 +531,16 @@ _write_lock() {
     : > "$W_SNAP"; W_EXISTED=0; W_REV="-"
   fi
   _lock_beat
+  _log_reconcile
   _debug_pause snapshot
 }
 
 _current_rev() { if [ -f "$W_FILE" ]; then _hash_files "$W_FILE"; else printf -- '-'; fi; }
 
-# Validate the candidate ($W_TMP), re-check, replace, log.
+# Validate the candidate ($W_TMP), log, re-check, replace.
 _write_finish() {
-  local op="$1" target="$2" note="$3" author="$4"
+  local op="$1" target="$2" note="$3" author="$4"; W_AUTHOR="$4"
+  local log; log="$(_log_path "$W_NAME")"
   _lock_beat
   # last-modified is not stamped: it is a reference value (rewriting it on
   # every write made git merges of the same journey from two machines conflict
@@ -549,32 +551,224 @@ _write_finish() {
     cat "$W_TMP.val" >&2
     die "commit rejected: result would be invalid (no changes written)"
   fi
-  # the new rev and the target block's new hash (one hash process)
-  local line p newrev newblk="-"
-  line="$(_block_diff /dev/null "$W_TMP" "$W_TMP.bh" "$W_KEY" only)"
-  p="$(printf '%s' "$line" | cut -f3)"
-  if [ -n "$p" ] && [ "$p" != "-" ]; then
-    set -- $(_hash_files "$W_TMP" "$p"); newrev="$1"; newblk="$2"
-  else
-    newrev="$(_hash_files "$W_TMP")"
-  fi
+
+  # which blocks changed: the target first, then any other (remove-milestone
+  # takes its steps with it). One hash process for the file and every block.
+  local only=""; [ "$op" = new ] && only=only
+  _block_diff "$W_SNAP" "$W_TMP" "$W_TMP.bd" "$W_KEY" $only > "$W_TMP.bdl"
+  local -a paths=("$W_TMP")
+  local key o n
+  while IFS="$(printf '\t')" read -r key o n; do
+    [ "$o" = "-" ] || paths+=("$o")
+    [ "$n" = "-" ] || paths+=("$n")
+  done < "$W_TMP.bdl"
+  _hash_files "${paths[@]}" > "$W_TMP.hashes"
+  local newrev; newrev="$(sed -n 1p "$W_TMP.hashes")"
+  local fmt; fmt="$(_file_format "$W_TMP")"
+  [ -z "$LOCK_BROKE" ] || note="$note (broke stale lock $LOCK_BROKE)"
+
+  # the rows: one per changed block; several share a batch id (= the node id)
+  local nrec hi=1 k=0 bb ba eid batch fa tgt newblk="-"
+  nrec="$(grep -c . "$W_TMP.bdl" || true)"
+  : > "$W_TMP.rows"
+  while IFS="$(printf '\t')" read -r key o n; do
+    k=$((k+1)); bb="-"; ba="-"
+    [ "$o" = "-" ] || { hi=$((hi+1)); bb="$(sed -n "${hi}p" "$W_TMP.hashes")"; }
+    [ "$n" = "-" ] || { hi=$((hi+1)); ba="$(sed -n "${hi}p" "$W_TMP.hashes")"; }
+    [ "$k" -gt 1 ] || newblk="$ba"
+    if [ "$nrec" -gt 1 ]; then eid="$W_EID.$k"; batch="$W_EID"; else eid="$W_EID"; batch="-"; fi
+    fa="-"; [ "$k" -lt "$nrec" ] || fa="$newrev"
+    tgt="${key#S:}"; tgt="${tgt#M:}"
+    _log_row "$eid" "$W_PARENTS" ok "$op" "$tgt" "$bb" "$ba" "$W_REV" "$fa" "$batch" "$note" "$author" "$fmt" >> "$W_TMP.rows"
+  done < "$W_TMP.bdl"
+
+  # log first, then replace: a crash in between leaves a row whose temp file
+  # is still in .journey/.tmp, and the next write records it as aborted
   _lock_beat
+  _log_append "$log" "$W_TMP.rows"
+  _debug_pause logged
 
   # re-check right before the mv: the rev first (a hash process, the slow part),
   # then our owner file, so only a file test sits between the last check and mv
   if [ "$(_current_rev)" != "$W_REV" ]; then
+    _write_abort "$op" "the file changed during the write"
     fail 3 "$W_NAME changed while this write was in progress (a writer that does not lock: git, an editor, an older journey.sh); nothing written — re-read and retry"
   fi
-  [ -f "$LOCK_OWNER" ] || fail 5 "the lock on $W_NAME was broken while this write was in progress; nothing written — retry"
+  if [ ! -f "$LOCK_OWNER" ]; then
+    _write_abort "$op" "the lock was broken during the write"
+    fail 5 "the lock on $W_NAME was broken while this write was in progress; nothing written — retry"
+  fi
   mv -f "$W_TMP" "$W_FILE"
 
-  # changelog: per-journey sidecar TSV
-  local log="$JOURNEY_DIR/$W_NAME.log"
-  [ -z "$LOCK_BROKE" ] || note="$note (broke stale lock $LOCK_BROKE)"
-  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(_now_utc)" "$author" "$W_NAME" "$op" "$target" "$note" >> "$log"
   _write_cleanup
   printf 'committed %s %s on %s — logged to %s\n' "$op" "$target" "$W_NAME" "$log"
   printf 'rev: %s\nblock: %s\n' "$newrev" "$newblk"
+}
+
+# The write logged its rows but will not replace the file: withdraw them.
+_write_abort() {
+  _log_row "$(_new_entry_id)" - abort "$1" "$W_EID" - - "$(_current_rev)" - - "$2" "$W_AUTHOR" "$(_file_format "$W_SNAP")" > "$W_TMP.ab"
+  _log_append "$(_log_path "$W_NAME")" "$W_TMP.ab"
+}
+
+# ---------------------------------------------------------------------------
+# The changelog (log v2)
+# ---------------------------------------------------------------------------
+# .journey/<name>.log — one TSV row per changed block, 18 columns:
+#   1 v2   2 entry_id   3 parents   4 status (ok|abort)   5 time (UTC, display only)
+#   6 author   7 machine   8 skill version   9 format after the write
+#   10 journey   11 op   12 target (step / milestone id, @preamble; abort: the
+#   aborted entry)   13 block_before   14 block_after   15 file_before (rev)
+#   16 file_after (rev)   17 batch_id   18 note
+# A write that changes several blocks (remove-milestone and its steps) logs one
+# row per block; they share batch_id and form one node, and only the last row
+# carries file_after. History is a graph of entries, not of file contents:
+# parents are entry ids (a batch is referred to by its batch_id), a head is an
+# ok node no other node names as a parent and no abort row withdraws. Rows are
+# de-duplicated by entry_id (cherry-pick + merge copies them); a parent that is
+# missing (git revert removed it) is treated as a root. Rows that do not start
+# with v2 are 0.2 rows (time, author, journey, op, target, note): history
+# before the graph. Later versions only add columns at the end.
+
+_log_path() { printf '%s' "$JOURNEY_DIR/$1.log"; }
+
+# The file's format (preamble `format:`; none = 0.2).
+_file_format() {
+  awk '$0 == "---" { fc++; if (fc == 2) exit; next }
+       fc == 1 && /^format:/ { v = $0; sub(/^format:[ \t]*/, "", v); sub(/[ \t]+$/, "", v); print v; found = 1; exit }
+       END { if (!found) print "0.2" }' "$1" 2>/dev/null || printf '0.2'
+}
+
+# Read a log as a graph. mode=heads prints one line per head:
+#   node <TAB> file_before <TAB> file_after <TAB> op <TAB> target <TAB> author <TAB> machine
+# mode=verify prints ERROR/WARN/INFO lines for verify-log.
+_log_graph() {
+  awk -F'\t' -v mode="$2" -v rev="${3:-}" '
+    function nodeof() { return ($17 != "" && $17 != "-") ? $17 : $2 }
+    /^(<<<<<<<|=======|>>>>>>>)/ { conflict++; if (mode == "verify") printf "ERROR %d: git conflict marker in the log\n", FNR; next }
+    $0 ~ /^[ \t]*$/ { next }
+    $1 == "v2" {
+      if (NF < 18) { if (mode == "verify") printf "WARN %d: malformed v2 row (%d columns; a crashed append?) — ignored\n", FNR, NF; next }
+      e = $2
+      if (e in row) { if (row[e] != $0) { if (mode == "verify") printf "ERROR %d: entry id %s appears twice with different content\n", FNR, e; bad++ } ; dups++; next }
+      row[e] = $0; nent++
+      n = nodeof()
+      if ($4 == "ok") {
+        if (!(n in ok)) { ok[n] = 1; ORD[++nn] = n; par[n] = $3; fb[n] = $15; first[n] = FNR }
+        else if (par[n] != $3 && mode == "verify") { printf "ERROR %d: batch %s rows disagree on parents\n", FNR, n; bad++ }
+        if ($16 != "-") fa[n] = $16
+        lop[n] = $11; ltg[n] = $12; lau[n] = $6; lma[n] = $7
+      } else if ($4 == "abort") {
+        aborted[$12] = 1; nab++; abrow[$12] = FNR
+      } else if (mode == "verify") { printf "ERROR %d: unknown status \"%s\"\n", FNR, $4; bad++ }
+      next
+    }
+    $1 ~ /^[0-9][0-9][0-9][0-9]-/ { v1++; next }
+    { if (mode == "verify") printf "WARN %d: unrecognised line — ignored\n", FNR }
+    END {
+      for (i = 1; i <= nn; i++) {
+        n = ORD[i]; if (n in aborted) continue
+        np = split(par[n], P, ",")
+        for (j = 1; j <= np; j++) if (P[j] != "-" && P[j] != "") {
+          isparent[P[j]] = 1
+          if (!(P[j] in ok) && !(P[j] in missing)) { missing[P[j]] = 1; nmiss++; if (mode == "verify") printf "WARN %d: parent %s of %s is not in the log (removed by git revert?) — treated as a root\n", first[n], P[j], n }
+        }
+      }
+      for (a in aborted) if (!(a in ok) && mode == "verify") printf "WARN %d: abort names %s, which is not in the log\n", abrow[a], a
+      nh = 0
+      for (i = 1; i <= nn; i++) { n = ORD[i]; if ((n in aborted) || (n in isparent)) continue; H[++nh] = n }
+      if (mode == "heads") {
+        for (i = 1; i <= nh; i++) { n = H[i]; printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", n, fb[n], (n in fa ? fa[n] : "-"), lop[n], ltg[n], lau[n], lma[n] }
+        exit
+      }
+      if (nh > 1) printf "WARN -: %d heads (the log forked, e.g. writes on two machines merged by git): %s — the next write records the merge\n", nh, join(H, nh)
+      if (nh == 1 && rev != "" && (H[1] in fa) && fa[H[1]] != rev) printf "WARN -: the file (rev %s) is not what the last logged write left (%s): changed outside journey.sh; the next write records it\n", rev, fa[H[1]]
+      printf "INFO\t%d\t%d\t%d\t%d\t%d\t%d\n", nent, nn, nh, nab, v1, dups
+    }
+    function join(A, k,   s, i) { s = A[1]; for (i = 2; i <= k; i++) s = s "," A[i]; return s }
+  ' "$1"
+}
+
+# Ensure the log ends in a newline (a crash mid-append leaves a half line, and
+# the next row must not be glued onto it), then append rows from <file>.
+_log_append() {
+  local log="$1" rows="$2"
+  if [ -s "$log" ] && [ -n "$(tail -c 1 "$log")" ]; then printf '\n' >> "$log"; fi
+  cat "$rows" >> "$log"
+}
+
+# One v2 row. Args: entry parents status op target block_before block_after
+# file_before file_after batch note author format
+_log_row() {
+  printf 'v2\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+    "$1" "$2" "$3" "$(_now_utc)" "$(printf '%s' "${12}" | tr '\t\n' '  ')" "$MID" "$JOURNEY_SKILL_VERSION" "${13}" \
+    "$W_NAME" "$4" "$5" "$6" "$7" "$8" "$9" "${10}" "$(printf '%s' "${11}" | tr '\t\n' '  ')"
+}
+
+# Step 3 of the write path: the log graph must have one head whose file_after
+# is the snapshot's rev. Otherwise record what happened, then go on:
+#   - the head's write never landed (the rev is still its file_before and its
+#     temp file is still in .journey/.tmp): an abort row for it;
+#   - anything else (git merge, a hand edit, an older script, a write undone by
+#     git checkout): an external row, author "unknown";
+#   - several heads (writes on two machines merged by git): one external row
+#     whose parents are all the heads, with a warning.
+# Sets W_PARENTS.
+W_PARENTS="-"
+_log_reconcile() {
+  local log rows heads nh node fb fa op tg au ma i=0 fmt eid
+  log="$(_log_path "$W_NAME")"
+  rows="$W_TMP.rec"
+  fmt="$(_file_format "$W_SNAP")"
+  W_PARENTS="-"
+  [ -f "$log" ] || return 0
+  while [ $i -lt 8 ]; do
+    i=$((i+1))
+    heads="$(_log_graph "$log" heads)"
+    nh="$(printf '%s' "$heads" | grep -c . || true)"
+    [ "$nh" -gt 0 ] || { W_PARENTS="-"; return 0; }
+    if [ "$nh" -gt 1 ]; then
+      eid="$(_new_entry_id)"
+      W_PARENTS="$eid"
+      printf 'journey.sh: warning: the log of %s had %s heads (writes on several machines merged by git); recording the merge. Check that the merged file kept every change:\n%s\n' \
+        "$W_NAME" "$nh" "$(printf '%s\n' "$heads" | awk -F'\t' -v r="$W_REV" '{ printf "  %s  %s %s by %s%s\n", $1, $4, $5, $6, ($3 == r ? "  (the file is exactly this write: changes on the other heads may be missing)" : "") }')" >&2
+      _log_row "$eid" "$(printf '%s\n' "$heads" | cut -f1 | sort | paste -sd, -)" ok external - - - - "$W_REV" - "merge of $nh heads" unknown "$fmt" > "$rows"
+      _log_append "$log" "$rows"; return 0
+    fi
+    IFS="$(printf '\t')" read -r node fb fa op tg au ma <<EOF
+$heads
+EOF
+    if [ "$fa" = "$W_REV" ]; then W_PARENTS="$node"; return 0; fi
+    if [ "$fb" = "$W_REV" ] && [ -f "$W_TMPD/$W_NAME.$node" ]; then
+      _log_row "$(_new_entry_id)" - abort "$op" "$node" - - "$W_REV" - - "never landed: the write was interrupted after logging (its temp file was left behind)" "$au" "$fmt" > "$rows"
+      _log_append "$log" "$rows"
+      rm -f "$W_TMPD/$W_NAME.$node"
+      continue
+    fi
+    eid="$(_new_entry_id)"
+    _log_row "$eid" "$node" ok external - - - "$fa" "$W_REV" - "changed outside journey.sh (git, an editor, an older script)" unknown "$fmt" > "$rows"
+    _log_append "$log" "$rows"
+    W_PARENTS="$eid"; return 0
+  done
+  die "could not make sense of the log of $W_NAME (run: journey.sh verify-log $W_NAME)"
+}
+
+# verify-log <journey>: check the log reads as a graph.
+cmd_verify_log() {
+  [ $# -ge 1 ] || usage_die "usage: journey.sh verify-log <journey>"
+  local name="${1%.md}" log f out info rev=""
+  log="$(_log_path "$name")"
+  [ -f "$log" ] || die "no log for $name ($log)"
+  f="$JOURNEY_DIR/$name.md"
+  [ -f "$f" ] && rev="$(_hash_files "$f")"
+  out="$(_log_graph "$log" verify "$rev")"
+  printf '%s\n' "$out" | grep -v '^INFO' || true
+  info="$(printf '%s\n' "$out" | grep '^INFO' | tail -1)"
+  if printf '%s\n' "$out" | grep -q '^ERROR'; then
+    printf 'FAILED: %s.log has %s error(s)\n' "$name" "$(printf '%s\n' "$out" | grep -c '^ERROR')"
+    return 1
+  fi
+  printf '%s\n' "$info" | awk -F'\t' -v n="$name" '{ printf "OK: %s.log — %d entries, %d writes, %d head(s), %d aborted, %d v1 rows\n", n, $2, $3, $4, $5, $6 }'
 }
 
 
@@ -963,7 +1157,7 @@ cmd_new() {
   [ "$W_EXISTED" = 0 ] || die "journey already exists: $name (use 'commit' to edit it)"
   [ -z "$note" ] && note="created journey"
   W_KEY="@preamble"
-  _write_finish "create" "$name" "$note" "$author"
+  _write_finish new "$name" "$note" "$author"
 }
 
 # ---------------------------------------------------------------------------
@@ -1055,10 +1249,10 @@ cmd_audit() {
   local journey="" since="" author="" target=""
   while [ $# -gt 0 ]; do
     case "$1" in
-      --journey) journey="$2"; shift 2;;
-      --since)   since="$2"; shift 2;;
-      --author)  author="$2"; shift 2;;
-      --target)  target="$2"; shift 2;;
+      --journey) [ $# -ge 2 ] || usage_die "--journey needs a name"; journey="${2%.md}"; shift 2;;
+      --since)   [ $# -ge 2 ] || usage_die "--since needs a date or time"; since="$2"; shift 2;;
+      --author)  [ $# -ge 2 ] || usage_die "--author needs a name"; author="$2"; shift 2;;
+      --target)  [ $# -ge 2 ] || usage_die "--target needs an id"; target="$2"; shift 2;;
       *) usage_die "audit: unknown arg: $1";;
     esac
   done
@@ -1070,14 +1264,35 @@ cmd_audit() {
     logs=("$JOURNEY_DIR"/*.log)
   fi
   [ ${#logs[@]} -gt 0 ] || { printf '(no changelog entries)\n'; return 0; }
-  # Order by time only, and keep it stable: timestamps are whole seconds, so several
-  # commits in one second must stay in the order they were appended to the log.
+  # One line per entry, v1 and v2 alike:
+  #   time author journey op target note | status entry_id parents machine version
+  #   format block_before block_after file_before file_after batch_id
+  # (the first six are the 0.2 columns; a 0.2 row leaves the rest empty). An ok
+  # entry withdrawn by an abort row shows status "aborted"; rows repeated by a
+  # git merge are shown once. Ordered by time, then by position in the log.
   awk -F'\t' -v since="$since" -v author="$author" -v target="$target" '
-    { if (since!="" && $1<since) next
-      if (author!="" && $2!=author) next
-      if (target!="" && $5!=target) next
-      print }
-  ' "${logs[@]}" | sort -s -t "$(printf '\t')" -k1,1
+    function keep(t, a, g) { return !((since != "" && t < since) || (author != "" && a != author) || (target != "" && g != target)) }
+    $1 == "v2" && NF >= 18 {
+      if ($2 in seen) next; seen[$2] = 1
+      n++; T[n] = $5; A[n] = $6; Jn[n] = $10; O[n] = $11; G[n] = $12; N[n] = $18
+      X[n] = $4 "\t" $2 "\t" $3 "\t" $7 "\t" $8 "\t" $9 "\t" $13 "\t" $14 "\t" $15 "\t" $16 "\t" $17
+      ST[n] = $4; ND[n] = ($17 != "-" ? $17 : $2)
+      if ($4 == "abort") gone[$12] = 1
+      next
+    }
+    $1 ~ /^[0-9][0-9][0-9][0-9]-/ {
+      if (("v1:" $0) in seen) next; seen["v1:" $0] = 1   # a 0.2 row has no id: a repeat of the whole line is a copy
+      n++; T[n] = $1; A[n] = $2; Jn[n] = $3; O[n] = $4; G[n] = $5; N[n] = $6
+      X[n] = "\t\t\t\t\t\t\t\t\t\t"; ST[n] = ""
+    }
+    END {
+      for (i = 1; i <= n; i++) {
+        if (!keep(T[i], A[i], G[i])) continue
+        x = X[i]; if (ST[i] == "ok" && (ND[i] in gone)) sub(/^ok/, "aborted", x)
+        printf "%s\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", T[i], i, T[i], A[i], Jn[i], O[i], G[i], N[i], x
+      }
+    }
+  ' "${logs[@]}" | sort -t "$(printf '\t')" -k1,1 -k2,2n | cut -f3-
 }
 
 # ---------------------------------------------------------------------------
@@ -1369,6 +1584,7 @@ USAGE
   journey.sh query    '<filter>'
   journey.sh search   <text>
   journey.sh show-step <journey> <id>      (a block, its hash, and the file rev)
+  journey.sh verify-log <journey>         (check the changelog reads as one history)
   journey.sh audit    [--journey X] [--since DATE] [--author A] [--target T]
   journey.sh whoami
   journey.sh set-author <name>
@@ -1415,6 +1631,7 @@ main() {
     search)     cmd_search "$@";;
     audit)      cmd_audit "$@";;
     show-step)  cmd_show_step "$@";;
+    verify-log) cmd_verify_log "$@";;
     whoami)     cmd_whoami "$@";;
     set-author) cmd_set_author "$@";;
     theme)      cmd_theme "$@";;
