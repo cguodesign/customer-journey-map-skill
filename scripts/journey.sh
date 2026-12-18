@@ -33,8 +33,15 @@ JOURNEY_SCHEMA="${JOURNEY_SCHEMA:-$SCRIPT_DIR/../references/journey.schema.md}"
 # field. validate reads them to suggest the schema name for a localized key.
 JOURNEY_I18N_DIR="${JOURNEY_I18N_DIR:-$SCRIPT_DIR/../references/i18n}"
 
-# Cache dir for the extracted field list (keyed on schema mtime).
-CACHE_DIR="${TMPDIR:-/tmp}/journey-sh-cache"
+# Per-user cache (field table, machine id): $XDG_CACHE_HOME/journey-skill, mode 700.
+# Never a shared /tmp path: on a multi-user machine another user could pre-create
+# it, and its permissions would block everyone but the first user.
+_cache_root() {
+  local d="${XDG_CACHE_HOME:-$HOME/.cache}/journey-skill"
+  [ -d "$d" ] || ( umask 077; mkdir -p "$d" )
+  chmod 700 "$d" 2>/dev/null || true
+  printf "%s" "$d"
+}
 
 die() { printf 'journey.sh: %s\n' "$*" >&2; exit 1; }
 
@@ -82,21 +89,21 @@ _today_utc() { date -u +%Y-%m-%d; }
 # (those are custom-field namespace prefixes, not fields).
 _field_list() {
   [ -f "$JOURNEY_SCHEMA" ] || die "schema not found: $JOURNEY_SCHEMA"
-  local mtime cache
-  # portable mtime: try GNU stat first, then BSD stat.
-  # Order matters: on GNU/Linux `stat -f` is valid (it means "filesystem status"),
-  # so trying BSD first succeeds with multi-line filesystem output and corrupts
-  # the cache path. BSD stat rejects `-c`, so GNU-first falls through cleanly.
-  mtime="$(stat -c %Y "$JOURNEY_SCHEMA" 2>/dev/null || stat -f %m "$JOURNEY_SCHEMA" 2>/dev/null || echo 0)"
-  case "$mtime" in ''|*[!0-9]*) mtime=0 ;; esac
-  cache="$CACHE_DIR/fields-$mtime.txt"
+  local key cache dir
+  # Key on the schema's path, size and content (cksum: CRC + byte count), not its
+  # mtime: two copies of different schema versions can share an mtime, and would
+  # then read each other's field table.
+  key="$( { printf '%s\n' "$JOURNEY_SCHEMA"; cksum < "$JOURNEY_SCHEMA"; } | cksum | tr ' ' '-')"
+  dir="$(_cache_root)/fields"
+  cache="$dir/fields-$key.txt"
   if [ ! -f "$cache" ]; then
-    mkdir -p "$CACHE_DIR"
+    mkdir -p "$dir"
     awk -F'|' '
       /^\|/ {
         c=$2; gsub(/^[ \t]+|[ \t]+$/,"",c)
         if (c ~ /^`[^`]+`$/) { name=c; gsub(/`/,"",name); if (name !~ /_$/) print name }
-      }' "$JOURNEY_SCHEMA" | sort -u > "$cache"
+      }' "$JOURNEY_SCHEMA" | sort -u > "$cache.$$"
+    mv -f "$cache.$$" "$cache"
   fi
   printf '%s' "$cache"
 }
