@@ -501,7 +501,7 @@ _lock_release() {
   LOCK_OWNER=""
 }
 
-W_NAME="" W_FILE="" W_TMPD="" W_EID="" W_TMP="" W_SNAP="" W_REV="" W_EXISTED=0
+W_KEY="" W_NAME="" W_FILE="" W_TMPD="" W_EID="" W_TMP="" W_SNAP="" W_REV="" W_EXISTED=0
 _write_cleanup() {
   _lock_release
   [ -z "$W_TMP" ] || rm -f "$W_TMP" "$W_TMP".* 2>/dev/null || true
@@ -553,6 +553,15 @@ _write_finish() {
     cat "$W_TMP.val" >&2
     die "commit rejected: result would be invalid (no changes written)"
   fi
+  # the new rev and the target block's new hash (one hash process)
+  local line p newrev newblk="-"
+  line="$(_block_diff /dev/null "$W_TMP" "$W_TMP.bh" "$W_KEY" only)"
+  p="$(printf '%s' "$line" | cut -f3)"
+  if [ -n "$p" ] && [ "$p" != "-" ]; then
+    set -- $(_hash_files "$W_TMP" "$p"); newrev="$1"; newblk="$2"
+  else
+    newrev="$(_hash_files "$W_TMP")"
+  fi
   _lock_beat
 
   # re-check right before the mv: the rev first (a hash process, the slow part),
@@ -569,6 +578,92 @@ _write_finish() {
   printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(_now_utc)" "$author" "$W_NAME" "$op" "$target" "$note" >> "$log"
   _write_cleanup
   printf 'committed %s %s on %s — logged to %s\n' "$op" "$target" "$W_NAME" "$log"
+  printf 'rev: %s\nblock: %s\n' "$newrev" "$newblk"
+}
+
+
+# ---------------------------------------------------------------------------
+# Blocks and their hashes
+# ---------------------------------------------------------------------------
+# A block is a heading (`## Milestone: <id>` or `### Step: <id>`) and the lines
+# up to the next heading, minus trailing blank lines and `---` separators; the
+# preamble, fences included, is the pseudo-block @preamble. Keys: @preamble,
+# M:<id>, S:<id> (a repeated id gets #2, #3 …). A block's hash is the sha256
+# of its lines (each ending in a newline), first 16 hex digits — the same
+# shape as a file's rev. Neighbours inserting or removing blocks, or blank
+# lines between blocks, do not change it.
+#
+# _block_diff <old> <new> <out-prefix> [force-keys]
+# Writes each changed block (and each forced key, comma-separated) to
+# <out-prefix>.o.<n> / .n.<n> and prints "key<TAB>old-path<TAB>new-path" ("-"
+# when the block is absent on that side). Forced keys come first, then the
+# rest in document order (removed blocks last); with a 5th argument, only the
+# forced keys.
+_block_diff() {
+  awk -v pfx="$3" -v force="${4:-}" -v only="${5:-}" '
+    function flushb(   k, last, i, t) {
+      if (cur == "") return
+      last = 0; for (i = 1; i <= nl; i++) if (BL[i] ~ /[^ \t]/ && BL[i] != "---") last = i
+      t = ""; for (i = 1; i <= last; i++) t = t BL[i] "\n"
+      if (cside == "o") { OT[cur] = t; if (!(cur in seen)) { seen[cur] = 1; ORD[++no] = cur } }
+      else             { NT[cur] = t; if (!(cur in seen)) { seen[cur] = 1; NRD[++nn] = cur } }
+      cur = ""; nl = 0
+    }
+    function begin(k) { flushb(); cnt[side, k]++; if (cnt[side, k] > 1) k = k "#" cnt[side, k]; cur = k; cside = side; nl = 0 }
+    FNR == 1 { flushb(); fc = 0; inpre = 0; delete_seen() }
+    function delete_seen(  k) { for (k in seen) delete seen[k] }
+    {
+      if (FNR == 1 && $0 == "---") { begin("@preamble"); inpre = 1; BL[++nl] = $0; next }
+      if (inpre) { BL[++nl] = $0; if ($0 == "---") { inpre = 0; flushb() } ; next }
+      if ($0 ~ /^## Milestone:/) { id = $0; sub(/^## Milestone:[ \t]*/, "", id); sub(/[ \t]+$/, "", id); begin("M:" id) }
+      else if ($0 ~ /^### Step:/) { id = $0; sub(/^### Step:[ \t]*/, "", id); sub(/[ \t]+$/, "", id); begin("S:" id) }
+      if (cur != "") BL[++nl] = $0
+    }
+    function emit(k,   o, n) {
+      if (k in done) return; done[k] = 1; m++
+      o = "-"; n = "-"
+      if (k in OT) { o = pfx ".o." m; printf "%s", OT[k] > o; close(o) }
+      if (k in NT) { n = pfx ".n." m; printf "%s", NT[k] > n; close(n) }
+      printf "%s\t%s\t%s\n", k, o, n
+    }
+    END {
+      flushb()
+      nf = split(force, F, ",")
+      for (i = 1; i <= nf; i++) if (F[i] != "") emit(F[i])
+      if (only != "") exit
+      for (i = 1; i <= nn; i++) { k = NRD[i]; if (!(k in OT) || OT[k] != NT[k]) emit(k) }
+      for (i = 1; i <= no; i++) { k = ORD[i]; if (!(k in NT)) emit(k) }
+    }
+  ' side=o "$1" side=n "$2"
+}
+
+# Hash of one block of <file> ("-" when absent). <key> as in _block_diff.
+_block_hash() {
+  local line p
+  line="$(_block_diff "$1" /dev/null "$3" "$2" only)"
+  p="$(printf '%s' "$line" | cut -f2)"
+  if [ -n "$p" ] && [ "$p" != "-" ]; then _hash_files "$p"; else printf -- '-'; fi
+}
+
+# show-step <journey> <id|@preamble> — print a block with its hash and the
+# file's rev, to pass back as --expect-block / --expect on the next write.
+# An id that names no step is looked up as a milestone.
+cmd_show_step() {
+  [ $# -ge 2 ] || usage_die "usage: journey.sh show-step <journey> <step-id|milestone-id|@preamble>"
+  local name="${1%.md}" id="$2" f d key line rev hash
+  f="$(_journey_file "$name")"
+  d="$JOURNEY_DIR/.tmp"; _ignored_dir "$d"
+  SHOW_TMP="$d/$name.show.$$"; local p="$SHOW_TMP"
+  trap 'rm -f "$SHOW_TMP".*' EXIT
+  case "$id" in
+    @preamble) key="@preamble";;
+    *) key="S:$id"; grep -qxF "### Step: $id" "$f" || key="M:$id";;
+  esac
+  line="$(_block_diff "$f" /dev/null "$p" "$key" only)"
+  [ "$(printf '%s' "$line" | cut -f2)" != "-" ] || die "show-step: no step or milestone \"$id\" in $name"
+  set -- $(_hash_files "$f" "$(printf '%s' "$line" | cut -f2)")
+  printf 'rev: %s\nblock: %s\n\n' "$1" "$2"
+  cat "$(printf '%s' "$line" | cut -f2)"
 }
 
 # ---------------------------------------------------------------------------
@@ -667,7 +762,7 @@ cmd_commit() {
   local name="${1%.md}" op="$2"; shift 2
   _journey_file "$name" >/dev/null
 
-  local anchor="" pos="" target="" note="" author="" blockfile="" new_id=""
+  local anchor="" pos="" target="" note="" author="" blockfile="" new_id="" expect="" expect_block=""
   local -a pos_args=()
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -676,6 +771,8 @@ cmd_commit() {
       --block-file) [ $# -ge 2 ] || usage_die "--block-file needs a path"; blockfile="$2"; shift 2;;
       --note)       [ $# -ge 2 ] || usage_die "--note needs text"; note="$2"; shift 2;;
       --author)     [ $# -ge 2 ] || usage_die "--author needs a name"; author="$2"; shift 2;;
+      --expect)     [ $# -ge 2 ] || usage_die "--expect needs a rev (from show-step or the last write)"; expect="$2"; shift 2;;
+      --expect-block) [ $# -ge 2 ] || usage_die "--expect-block needs a block hash (from show-step)"; expect_block="$2"; shift 2;;
       --*)          usage_die "unknown flag: $1";;
       *)            pos_args+=("$1"); shift;;   # positionals (id; field+desc for register-field)
     esac
@@ -692,6 +789,12 @@ cmd_commit() {
       [ -n "${pos_args[0]:-}" ] || usage_die "register-field requires: <field_name> \"<description>\""
       [ -n "${pos_args[1]:-}" ] || usage_die "register-field requires a description: register-field ${pos_args[0]} \"<description>\"";;
     *) usage_die "unknown op: $op";;
+  esac
+  case "$op" in
+    replace-step|remove-step) W_KEY="S:$target";;
+    remove-milestone)         W_KEY="M:$target";;
+    register-field)           W_KEY="@preamble";;
+    *) [ -z "$expect_block" ] || usage_die "--expect-block is for replace-step, remove-step and remove-milestone (an insert has no block to expect yet; use --expect)";;
   esac
 
   _write_prepare "$name"
@@ -717,11 +820,13 @@ cmd_commit() {
       new_id="$(awk 'NF { if ($0 ~ /^### Step:/) { sub(/^### Step:[ \t]*/,""); gsub(/[ \t]+$/,""); print } exit }' "$blk")"
       [ -n "$new_id" ] || die "insert-step: block must start with a '### Step: <id>' line"
       [ -z "$target" ] || [ "$target" = "$new_id" ] || die "insert-step: id argument '$target' does not match the block's '### Step: $new_id'"
+      W_KEY="S:$new_id"
       target="$new_id";;
     insert-milestone)
       new_id="$(awk 'NF { if ($0 ~ /^## Milestone:/) { sub(/^## Milestone:[ \t]*/,""); gsub(/[ \t]+$/,""); print } exit }' "$blk")"
       [ -n "$new_id" ] || die "insert-milestone: block must start with a '## Milestone: <id>' line"
       [ -z "$target" ] || [ "$target" = "$new_id" ] || die "insert-milestone: id argument '$target' does not match the block's '## Milestone: $new_id'"
+      W_KEY="M:$new_id"
       target="$new_id";;
     register-field)
       local field="${pos_args[0]}"
@@ -807,6 +912,18 @@ cmd_commit() {
       ;;
   esac
 
+  # --expect / --expect-block (optional): refuse with exit 3 when the file, or
+  # the target block, is no longer what the caller read (show-step gives both).
+  # Built from the locked snapshot, so others' changes to other blocks are kept.
+  if [ -n "$expect" ] && [ "$expect" != "$W_REV" ]; then
+    fail 3 "conflict: $name is at rev $W_REV, not $expect — re-read it (show-step) and retry; nothing written"
+  fi
+  if [ -n "$expect_block" ]; then
+    local curb; curb="$(_block_hash "$snap" "$W_KEY" "$W_TMP.eb")"
+    [ "$curb" = "$expect_block" ] || \
+      fail 3 "conflict: $target changed since it was read (block $curb, not $expect_block) — re-read it (show-step $name $target) and retry; nothing written"
+  fi
+
   _write_finish "$op" "$target" "$note" "$author"
 }
 
@@ -840,6 +957,7 @@ cmd_new() {
   _write_lock
   [ "$W_EXISTED" = 0 ] || die "journey already exists: $name (use 'commit' to edit it)"
   [ -z "$note" ] && note="created journey"
+  W_KEY="@preamble"
   _write_finish "create" "$name" "$note" "$author"
 }
 
@@ -1245,6 +1363,7 @@ USAGE
   journey.sh commit   <journey> <op> [args]
   journey.sh query    '<filter>'
   journey.sh search   <text>
+  journey.sh show-step <journey> <id>      (a block, its hash, and the file rev)
   journey.sh audit    [--journey X] [--since DATE] [--author A] [--target T]
   journey.sh whoami
   journey.sh set-author <name>
@@ -1290,6 +1409,7 @@ main() {
     query)      cmd_query "$@";;
     search)     cmd_search "$@";;
     audit)      cmd_audit "$@";;
+    show-step)  cmd_show_step "$@";;
     whoami)     cmd_whoami "$@";;
     set-author) cmd_set_author "$@";;
     theme)      cmd_theme "$@";;
