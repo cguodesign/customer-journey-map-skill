@@ -1084,12 +1084,49 @@ _preserve_provenance() {
   ' "$oldb" "$newb"
 }
 
+# Carry forward on replace (a file whose format has a newer minor version):
+# a field this script does not know that the old block has and the new block
+# lacks is put back, with its sub-lines, at the end of the new block. An older
+# version cannot delete what it cannot read; it never drops it silently.
+# Writes the merged block to <out>; prints the carried field names.
+_carry_forward() {   # <old block> <new block> <out>
+  local fields; fields="$(_field_list)"
+  awk -F'\t' -v VF="$fields" -v OUT="$3" '
+    FILENAME == VF { known[$1] = 1; next }
+    FILENAME == OB {
+      if ($0 ~ /^- [a-zA-Z][a-zA-Z0-9_-]*:/) {
+        k = $0; sub(/^- /, "", k); sub(/:.*/, "", k)
+        cur = (!(k in known) && k !~ /_/) ? k : ""
+        if (cur != "" && !(cur in txt)) { ORD[++n] = cur; txt[cur] = $0 "\n" } else if (cur != "") cur = ""
+        next
+      }
+      if (cur != "" && $0 ~ /^[ \t]+[^ \t]/) { txt[cur] = txt[cur] $0 "\n"; next }
+      cur = ""; next
+    }
+    { NB[++nb] = $0; if ($0 ~ /^- [a-zA-Z][a-zA-Z0-9_-]*:/) { k = $0; sub(/^- /, "", k); sub(/:.*/, "", k); have[k] = 1 } }
+    END {
+      for (i = 1; i <= nb; i++) print NB[i] > OUT
+      sep = ""
+      for (i = 1; i <= n; i++) if (!(ORD[i] in have)) { printf "%s", txt[ORD[i]] > OUT; list = list sep ORD[i]; sep = ", " }
+      close(OUT); print list
+    }
+  ' "$fields" OB="$1" "$1" "$2"
+}
+
+_format_newer_minor() {   # true when <format> has this major and a newer minor
+  local f="$1" fm fn sm sn
+  case "$f" in *.*) ;; *) return 1;; esac
+  case "$f" in *[!0-9.]*) return 1;; esac
+  fm="${f%%.*}"; fn="${f#*.}"; sm="${JOURNEY_FORMAT_SUPPORTED%%.*}"; sn="${JOURNEY_FORMAT_SUPPORTED#*.}"
+  [ "$fm" -eq "$sm" ] && [ "$fn" -gt "$sn" ]
+}
+
 cmd_commit() {
   [ $# -ge 2 ] || usage_die "usage: journey.sh commit <journey> <op> [args]   (op: insert-step|replace-step|remove-step|insert-milestone|remove-milestone|register-field)"
   local name="${1%.md}" op="$2"; shift 2
   _journey_file "$name" >/dev/null
 
-  local anchor="" pos="" target="" note="" author="" blockfile="" new_id="" expect="" expect_block=""
+  local anchor="" pos="" target="" note="" author="" blockfile="" new_id="" expect="" expect_block="" carried=""
   local -a pos_args=()
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -1187,8 +1224,12 @@ cmd_commit() {
       _step_block "$snap" "$target" > "$oldb"
       [ -s "$oldb" ] || die "replace-step: step not found: $target"
       _preserve_provenance "$oldb" "$blk" > "$blk.merged" && mv "$blk.merged" "$blk"
+      if _format_newer_minor "$(_file_format "$snap")"; then
+        carried="$(_carry_forward "$oldb" "$blk" "$blk.cf")"; mv "$blk.cf" "$blk"
+      fi
       _splice "$snap" replace step "$target" "$blk" > "$tmp" || die "replace-step: step not found: $target"
       [ -z "$note" ] && note="replaced step $target"
+      [ -z "$carried" ] || note="$note; carried: $carried"
       ;;
 
     remove-step)
