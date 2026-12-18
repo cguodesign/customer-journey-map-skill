@@ -429,8 +429,17 @@ _hash_files() {
   $_SHA "$@" | awk '{ h=$1; sub(/^\\/,"",h); print substr(h,1,16) }'
 }
 
-# mtime in epoch seconds (GNU stat first: on Linux `stat -f` means filesystem status).
-_mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || true; }
+# mtime in epoch seconds, or nothing if the file is gone. The stat flavour is
+# detected once: falling back from GNU `stat -c` to `stat -f` on a file that
+# just vanished would run GNU's *filesystem* stat and print several lines.
+_STAT=""
+_mtime() {
+  local m
+  if [ -z "$_STAT" ]; then if stat -c %Y / >/dev/null 2>&1; then _STAT=gnu; else _STAT=bsd; fi; fi
+  if [ "$_STAT" = gnu ]; then m="$(stat -c %Y "$1" 2>/dev/null || true)"; else m="$(stat -f %m "$1" 2>/dev/null || true)"; fi
+  case "$m" in ''|*[!0-9]*) return 0;; esac
+  printf '%s' "$m"
+}
 
 # Start time of a process, or empty if it is not running. ps first; /proc when
 # ps is not installed (slim containers).
@@ -533,6 +542,7 @@ _lock_acquire() {
   local locks="$JOURNEY_DIR/.locks" d deadline
   _ignored_dir "$locks"
   d="$locks/$1.lock"
+  [ -n "$_STAT" ] || _mtime / >/dev/null    # detect the stat flavour once, in this shell
   LOCK_TOKEN="$(_rand_hex 8)"
   deadline=$(( $(date +%s) + ${JOURNEY_LOCK_TIMEOUT:-10} ))
   while :; do
