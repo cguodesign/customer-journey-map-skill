@@ -178,9 +178,10 @@ the 10-minute guided tour in [`demos/walkthrough.md`](demos/walkthrough.md).
 
 > Team collaboration (one shared, synthesized map across many contributors) is on the
 > roadmap — its data foundation is already in place: every change is attributed and logged
-> to a per-journey changelog, and the dataset is queryable across journeys. What's still
-> coming is multi-writer merge and shared-storage sync. Today the skill is tuned for an
-> individual building deep, durable customer understanding.
+> to a per-journey changelog, concurrent writers are locked, and changelogs from several
+> machines merge through git. What's still coming is checking merged edits block by block
+> and stable ids for links. Today the skill is tuned for an individual building deep, durable
+> customer understanding.
 
 ---
 
@@ -203,7 +204,7 @@ demos/                            # Journey sources + expression examples (markd
 ```
 
 **A deterministic backbone, in pure bash.** Writes don't go through the model's best effort —
-they go through `scripts/journey.sh` (POSIX shell + awk, zero runtime deps): it validates every
+they go through `scripts/journey.sh` (bash 3.2 + awk, zero runtime deps): it validates every
 edit against the schema, places nodes by stable id, and appends a per-journey changelog. So edits
 are cheap (the model emits one changed block, not the whole file), a malformed write is rejected
 before it lands, and the map carries a real **who-changed-what-when history** — the foundation for

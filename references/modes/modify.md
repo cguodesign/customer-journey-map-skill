@@ -23,8 +23,11 @@ Load the existing journey file. Ask "What changed?" — do not assume redraw.
    Deterministic write path). It validates and **logs each edit to the journey's changelog
    automatically; you never hand-maintain a log or hand-edit the file.** Emit only the changed
    block, not the whole file:
-   - **changed step** → `journey.sh commit <name> replace-step <id>`. Provenance on fields you did
-     *not* touch is preserved automatically; mark genuinely changed/locked values yourself:
+   - **changed step** → `journey.sh show-step <name> <id>` first, then
+     `journey.sh commit <name> replace-step <id> --expect-block <hash from show-step>`. Exit 3
+     means someone changed that step since you read it: read it again and redo your edit on top.
+     Provenance on fields you did *not* touch is preserved automatically; mark genuinely
+     changed/locked values yourself:
      - User directly changes a field → `_provenance: user-modified, [date]`
      - Model updates from cited user material → `_provenance: source: [reference]`
    - **new step / branch** → `insert-step --after <id>` / `--before <id>`

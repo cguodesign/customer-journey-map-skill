@@ -203,4 +203,4 @@ Yes, write it all.
 
 ### Claude:
 
-Done. Journey file updated. `last-modified` set to 2026-08-15.
+Done. Journey file updated; each change is in the journey's changelog.
