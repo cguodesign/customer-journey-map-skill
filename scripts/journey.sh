@@ -293,14 +293,14 @@ _validate_path() {
       for (i=1;i<=NR2;i++) if (!(RT[i] in sseen)) add(RL[i],"dangling cross-ref: → " RT[i] " (no such step)")
       ns=0; for (k in sseen) ns++
       nm=0; for (k in mseen) nm++
-      if (NE==0) { if (!quiet) printf "OK: %s (%d steps, %d milestones)\n", FNAME, ns, nm; exit 0 }
-      for (i=1;i<=NE;i++)
-        for (j=i+1;j<=NE;j++) if (EL[j]<EL[i]) { tl=EL[i];EL[i]=EL[j];EL[j]=tl; tm=EM[i];EM[i]=EM[j];EM[j]=tm }
-      for (i=1;i<=NE;i++) printf "ERROR %s:%d: %s\n", FNAME, EL[i], EM[i]
-      if (!quiet) printf "FAILED: %d error(s)\n", NE
+      if (NE==0) { if (!quiet) printf "0\t0\tOK: %s (%d steps, %d milestones)\n", FNAME, ns, nm; exit 0 }
+      # one record per message, keyed by line then by the order found; sort(1)
+      # puts them in line order (an in-awk sort is O(N^2) on a big file)
+      for (i=1;i<=NE;i++) printf "%d\t%d\tERROR %s:%d: %s\n", EL[i], i, FNAME, EL[i], EM[i]
+      if (!quiet) printf "999999999\t0\tFAILED: %d error(s)\n", NE
       exit 1
     }
-  ' "$fields" ${packs[@]+"${packs[@]}"} "$f"
+  ' "$fields" ${packs[@]+"${packs[@]}"} "$f" | sort -t "$(printf '\t')" -k1,1n -k2,2n | cut -f3-
 }
 
 cmd_validate() {
