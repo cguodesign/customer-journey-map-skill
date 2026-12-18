@@ -44,6 +44,7 @@ _cache_root() {
 }
 
 JOURNEY_SKILL_VERSION="0.3.0"
+JOURNEY_FORMAT_SUPPORTED="0.3"   # the newest journey format this script writes
 
 die()       { printf 'journey.sh: %s\n' "$*" >&2; exit 1; }   # invalid content / bad argument
 usage_die() { printf 'journey.sh: %s\n' "$*" >&2; exit 2; }   # usage error
@@ -130,13 +131,21 @@ _field_list() {
 # provenance notation + id rules + cross-ref integrity.
 # Exit 0 = OK (prints summary unless quiet), 1 = errors (always printed).
 _validate_path() {
-  local f="$1" disp="$2" quiet="$3" fields packs
+  local f="$1" disp="$2" quiet="$3" old="${4:-}" fields packs
   fields="$(_field_list)"
   shopt -s nullglob
   packs=("$JOURNEY_I18N_DIR"/*.md)
   shopt -u nullglob
-  LC_ALL=C awk -v FNAME="$disp" -v quiet="$quiet" -v VF="$fields" -v JF="$f" '
+  LC_ALL=C awk -v FNAME="$disp" -v quiet="$quiet" -v VF="$fields" -v JF="$f" -v OF="$old" -v S="$JOURNEY_FORMAT_SUPPORTED" '
     FILENAME==VF { if ($0!="") { split($0,X,"\t"); vocab[X[1]]=1; since[X[1]]=X[2]; vnorm[norm(X[1])]=X[1] } next }
+    # the file before this write (the snapshot a commit read): which lines each block
+    # already had. A line is "new" when its block did not have it.
+    OF!="" && FILENAME==OF {
+      if ($0 ~ /^## Milestone:/) { k=$0; sub(/^## Milestone:[ \t]*/,"",k); sub(/[ \t]+$/,"",k); ob="M:" k; oc[ob]++; if (oc[ob]>1) ob=ob "#" oc[ob] }
+      else if ($0 ~ /^### Step:/) { k=$0; sub(/^### Step:[ \t]*/,"",k); sub(/[ \t]+$/,"",k); ob="S:" k; oc[ob]++; if (oc[ob]>1) ob=ob "#" oc[ob] }
+      if (ob!="") oldl[ob SUBSEP $0]=1
+      next
+    }
     # language-pack rows: | `field` | Label | synonym, synonym |
     FILENAME!=JF {
       if ($0 !~ /^\|[ \t]*`[^`]+`[ \t]*\|/) next
@@ -149,6 +158,8 @@ _validate_path() {
     }
 
     function add(l,m){ NE++; EL[NE]=l; EM[NE]=m }
+    function warn(l,m){ NW++; WL[NW]=l; WM[NW]=m }
+    function isnew(){ return (OF!="" && !((ck SUBSEP $0) in oldl)) }
     # versions compare as <major>.<minor>, each part a whole number (0.10 > 0.9)
     function vcmp(a,b,  A,B){ split(a,A,"."); split(b,B,"."); if (A[1]+0!=B[1]+0) return (A[1]+0<B[1]+0)?-1:1; if (A[2]+0!=B[2]+0) return (A[2]+0<B[2]+0)?-1:1; return 0 }
     # the format the words in the file need: the highest Since among them
@@ -210,6 +221,13 @@ _validate_path() {
           if (!p_c) add(1,"preamble missing required key: created")
           if (!p_l) add(1,"preamble missing required key: last-modified")
           if (!p_p) add(1,"preamble missing required key: personas")
+          # F (the format of the file) against S (what this script supports):
+          # a newer major is read-only; a newer minor may hold words we do not know
+          F = hasf ? fv : "0.2"; split(F,FA,"."); split(S,SA,".")
+          if (F ~ /^[0-9]+\.[0-9]+$/) {
+            if (FA[1]+0 > SA[1]+0) newmaj=1
+            else if (FA[1]+0 == SA[1]+0 && FA[2]+0 > SA[2]+0) newmin=1
+          }
           ctx=""; incf=0
         }
         next
@@ -235,6 +253,7 @@ _validate_path() {
         flush()
         ctx="milestone"; bl=FNR; hT=0; hD=0; lk=""
         id=$0; sub(/^## Milestone:[ \t]*/,"",id); gsub(/[ \t]+$/,"",id); cid=id
+        ck="M:" id; cc[ck]++; if (cc[ck]>1) ck=ck "#" cc[ck]
         if (id !~ /^[a-z0-9]+(-[a-z0-9]+)*$/) add(FNR,"milestone id not kebab-case: \"" id "\"")
         if (id in mseen) add(FNR,"duplicate milestone id: \"" id "\""); mseen[id]=1
         next
@@ -244,6 +263,7 @@ _validate_path() {
         flush()
         ctx="step"; bl=FNR; hP=0; hD=0; lk=""
         id=$0; sub(/^### Step:[ \t]*/,"",id); gsub(/[ \t]+$/,"",id); cid=id
+        ck="S:" id; cc[ck]++; if (cc[ck]>1) ck=ck "#" cc[ck]
         if (id !~ /^[a-z0-9]+(-[a-z0-9]+)*$/) add(FNR,"step id not kebab-case: \"" id "\"")
         if (id in sseen) add(FNR,"duplicate step id: \"" id "\""); sseen[id]=1
         next
@@ -270,19 +290,23 @@ _validate_path() {
         } else if (ctx=="step") {
           if (fname=="persona") hP=1
           if (fname=="description") hD=1
-          if (!(fname in vocab)) {
+          if (!(fname in vocab) && !newmaj) {
             if (fname ~ /_/) {
               if (!(fname in reg))
                 add(FNR,"custom field not registered in preamble: \"" fname "\"" dym(fname) " — run: journey.sh commit <journey> register-field " fname " \"<description>\"")
+            } else if (newmin && !isnew()) {
+              # a newer minor format may have added it: keep it, say so (no
+              # did-you-mean: suggestions on every warning cost too much)
+              warn(FNR,"field not known to this journey.sh: \"" fname "\" (the file is format " F ", newer than " S "; kept as it is)")
             } else {
-              add(FNR,"unknown field (not in schema): \"" fname "\"" dym(fname) " — if user-confirmed, register it as a custom field with a namespace prefix (e.g. team_" fname ") via register-field")
+              add(FNR,"unknown field (not in schema): \"" fname "\"" dym(fname) (newmin ? " — a line this write adds may only use words this journey.sh knows (format " S ")" : " — if user-confirmed, register it as a custom field with a namespace prefix (e.g. team_" fname ") via register-field"))
             }
           }
         }
       }
       # --- a step line keyed by something that is not a field name at all
       #     (a localized label, words with spaces): "- 等待时间: …", "- Wait time: …"
-      else if (ctx=="step" && $0 ~ /^- [^ ]/) {
+      else if (ctx=="step" && !newmaj && $0 ~ /^- [^ ]/) {
         p=index($0,":"); q=index($0,"：")
         if (q>0 && (p==0 || q<p)) p=q
         if (p>3) {
@@ -324,15 +348,20 @@ _validate_path() {
       # the format key: <major>.<minor>, and no older than the words need
       F = hasf ? fv : "0.2"
       if (hasf && fv !~ /^[0-9]+\.[0-9]+$/) add(fl, "format must be <major>.<minor> (e.g. 0.3): \"" fv "\"")
-      else if (REQ!="" && vcmp(F,REQ)<0) add(hasf?fl:1, "format " F " is older than the words in this file need (" REQ "); any journey.sh write sets it")
-      if (NE==0) { if (!quiet) printf "0\t0\tOK: %s (%d steps, %d milestones)\n", FNAME, ns, nm; exit 0 }
+      else if (!newmaj && REQ!="" && vcmp(F,REQ)<0) add(hasf?fl:1, "format " F " is older than the words in this file need (" REQ "); any journey.sh write sets it")
       # one record per message, keyed by line then by the order found; sort(1)
       # puts them in line order (an in-awk sort is O(N^2) on a big file)
+      if (!quiet) for (i=1;i<=NW;i++) printf "%d\t%d\tWARN %s:%d: %s\n", WL[i], NE+i, FNAME, WL[i], WM[i]
+      if (NE==0 && newmaj) {
+        if (!quiet) printf "0\t0\tREAD-ONLY: %s is format %s; this journey.sh reads it but writes only up to format %s — update the skill to change it (%d steps, %d milestones; structure checked, words not)\n", FNAME, F, S, ns, nm
+        exit 6
+      }
+      if (NE==0) { if (!quiet) printf "0\t0\tOK: %s (%d steps, %d milestones%s)\n", FNAME, ns, nm, (NW ? ", " NW " warning(s)" : ""); exit 0 }
       for (i=1;i<=NE;i++) printf "%d\t%d\tERROR %s:%d: %s\n", EL[i], i, FNAME, EL[i], EM[i]
       if (!quiet) printf "999999999\t0\tFAILED: %d error(s)\n", NE
       exit 1
     }
-  ' "$fields" ${packs[@]+"${packs[@]}"} "$f" | sort -t "$(printf '\t')" -k1,1n -k2,2n | cut -f3-
+  ' "$fields" ${old:+"$old"} ${packs[@]+"${packs[@]}"} "$f" | sort -t "$(printf '\t')" -k1,1n -k2,2n | cut -f3-
 }
 
 cmd_validate() {
@@ -578,6 +607,9 @@ _write_lock() {
     : > "$W_SNAP"; W_EXISTED=0; W_REV="-"
   fi
   _lock_beat
+  # a file whose format has a newer major version is read-only here; refuse
+  # before anything is written (the log included)
+  if [ "$W_EXISTED" = 1 ]; then _format_writable "$(_file_format "$W_SNAP")" "$W_NAME"; fi
   _log_reconcile
   _debug_pause snapshot
 }
@@ -599,7 +631,8 @@ _write_finish() {
   _stamp_format "$W_TMP" "$exfmt"
 
   # validate the candidate before it touches the real file
-  if ! _validate_path "$W_TMP" "$W_NAME" 1 > "$W_TMP.val" 2>&1; then
+  # (the snapshot tells validate which lines this write adds)
+  if ! _validate_path "$W_TMP" "$W_NAME" 1 "$W_SNAP" > "$W_TMP.val" 2>&1; then
     cat "$W_TMP.val" >&2
     die "commit rejected: result would be invalid (no changes written)"
   fi
@@ -689,6 +722,14 @@ _file_format() {
   awk '$0 == "---" { fc++; if (fc == 2) exit; next }
        fc == 1 && /^format:/ { v = $0; sub(/^format:[ \t]*/, "", v); sub(/[ \t]+$/, "", v); print v; found = 1; exit }
        END { if (!found) print "0.2" }' "$1" 2>/dev/null || printf '0.2'
+}
+
+# Exit 6 when <format> has a newer major version than this script writes.
+_format_writable() {
+  local f="$1" fm sm
+  case "$f" in *[!0-9.]*|'') return 0;; esac    # malformed: validate reports it
+  fm="${f%%.*}"; sm="${JOURNEY_FORMAT_SUPPORTED%%.*}"
+  [ "$fm" -le "$sm" ] || fail 6 "$2 is format $f; this journey.sh writes only up to format $JOURNEY_FORMAT_SUPPORTED — read-only here: update the skill to change it (nothing written)"
 }
 
 # Versions compare as <major>.<minor>, each part a whole number: as one number
@@ -1240,6 +1281,7 @@ cmd_new() {
   if [ -n "$blockfile" ]; then cp "$blockfile" "$W_TMP"; else cat > "$W_TMP"; fi
   [ -s "$W_TMP" ] || die "empty journey content (provide via --block-file or stdin)"
   _tidy_block "$W_TMP" > "$W_TMP.t" && mv "$W_TMP.t" "$W_TMP"   # all of it is new
+  _format_writable "$(_file_format "$W_TMP")" "$name"
   # last-modified starts equal to created (added after it when missing); from
   # then on only a person changes it
   awk '
