@@ -553,7 +553,6 @@ _write_finish() {
     cat "$W_TMP.val" >&2
     die "commit rejected: result would be invalid (no changes written)"
   fi
-  _tidy "$W_TMP" > "$W_TMP.tidy" && mv "$W_TMP.tidy" "$W_TMP"
   _lock_beat
 
   # re-check right before the mv: the rev first (a hash process, the slow part),
@@ -575,9 +574,66 @@ _write_finish() {
 # ---------------------------------------------------------------------------
 # commit — block-level node CRUD
 # ---------------------------------------------------------------------------
-# Collapse runs of 3+ blank lines to a single blank line.
-_tidy() {
-  awk 'NF==0{blank++; if(blank<=1)print; next} {blank=0; print}' "$1"
+# Tidy a supplied block, and only that: drop leading blank lines and collapse
+# runs of blank lines inside it to one. The rest of the file is left byte for
+# byte as it was (tidying the whole file changed blocks nobody wrote).
+_tidy_block() {
+  awk 'NF==0 { if (seen) blank=1; next }
+       { if (blank) print ""; blank=0; seen=1; print }' "$1"
+}
+
+# Place, replace or delete one block in <file>; print the result.
+#   _splice <file> <mode> <kind> <id> [blockfile]
+#   mode: replace | before | after | delete      kind: step | milestone
+# A step block runs from its heading to the next heading or `---` separator; a
+# milestone region (after, delete) runs to the next milestone heading, its steps
+# and trailing separator included. Exit 3 when <id> is not found.
+_splice() {
+  awk -v mode="$2" -v kind="$3" -v id="$4" -v bf="${5:-}" '
+    BEGIN { if (bf != "") while ((getline l < bf) > 0) B[++nb] = l
+            hdr = (kind == "step" ? "### Step: " : "## Milestone: ") id }
+    { L[++n] = $0; t = $0; sub(/[ \t]+$/, "", t); if (!h && t == hdr && (kind == "milestone" || $0 !~ /^## /)) h = n }
+    function blk() { for (i = 1; i <= nb; i++) print B[i] }
+    function out(a, b,  i) { for (i = a; i <= b; i++) print L[i] }
+    END {
+      if (!h) exit 3
+      # e = last line of the block (step) or of the region (milestone)
+      e = n
+      for (j = h + 1; j <= n; j++) {
+        if (kind == "step" && (L[j] ~ /^### Step:/ || L[j] ~ /^## Milestone:/ || L[j] == "---")) { e = j - 1; break }
+        if (kind == "milestone" && L[j] ~ /^## Milestone:/) { e = j - 1; break }
+      }
+      ln = h; for (j = h; j <= e; j++) if (L[j] ~ /[^ \t]/) ln = j   # last non-blank
+      if (kind == "step") {
+        if (mode == "replace") { out(1, h - 1); blk(); out(ln + 1, n) }
+        else if (mode == "before") { out(1, h - 1); blk(); print ""; out(h, n) }
+        else if (mode == "after")  { out(1, ln); print ""; blk(); out(ln + 1, n) }
+        else if (mode == "delete") {
+          if (e == n) { k = h - 1; while (k > 0 && L[k] !~ /[^ \t]/) k--; out(1, k) }
+          else { out(1, h - 1); out(e + 1, n) }
+        }
+      } else {
+        if (mode == "before") { out(1, h - 1); blk(); print ""; print "---"; print ""; out(h, n) }
+        else if (mode == "after") {
+          if (e < n) { out(1, e); blk(); print ""; print "---"; print ""; out(e + 1, n) }
+          else { out(1, ln); print ""; print "---"; print ""; blk() }
+        }
+        else if (mode == "delete") {
+          if (e == n) { k = h - 1; while (k > 0 && (L[k] !~ /[^ \t]/ || L[k] == "---")) k--; out(1, k) }
+          else { out(1, h - 1); out(e + 1, n) }
+        }
+      }
+    }
+  ' "$1"
+}
+
+# Print one step block (heading through its last non-blank line).
+_step_block() {
+  awk -v hdr="### Step: $2" '
+    !h { t = $0; sub(/[ \t]+$/, "", t); if (t == hdr) { h = 1; print; next } next }
+    $0 ~ /^### Step:/ || $0 ~ /^## Milestone:/ || $0 == "---" { exit }
+    { buf = buf $0 "\n"; if ($0 ~ /[^ \t]/) { printf "%s", buf; buf = "" } }
+  ' "$1"
 }
 
 # Carry provenance forward on replace: for each top-level field in the OLD block
@@ -647,8 +703,9 @@ cmd_commit() {
     insert-step|replace-step|insert-milestone)
       blk="$W_TMP.block"
       if [ -n "$blockfile" ]; then cp "$blockfile" "$blk"; else cat > "$blk"; fi
-      # strip trailing blank lines from the supplied block
-      awk 'NF{last=NR} {L[NR]=$0} END{for(i=1;i<=last;i++)print L[i]}' "$blk" > "$blk.t" && mv "$blk.t" "$blk"
+      # tidy the supplied block (and nothing else): no leading/trailing blank
+      # lines, blank runs inside it collapsed to one
+      _tidy_block "$blk" > "$blk.t" && mv "$blk.t" "$blk"
       [ -s "$blk" ] || die "empty block (provide via --block-file or stdin)"
       ;;
   esac
@@ -688,75 +745,33 @@ cmd_commit() {
   case "$op" in
     insert-step)
       grep -qxF "### Step: $new_id" "$snap" && die "insert-step: step id already exists: $new_id"
-      grep -qE "^### Step: $anchor$" "$snap" || die "insert-step: anchor step not found: $anchor"
-      awk -v id="$anchor" -v pos="$pos" -v bf="$blk" '
-        BEGIN{ while((getline l<bf)>0) B[++nb]=l }
-        function emit(){ print ""; for(i=1;i<=nb;i++) print B[i] }
-        pos=="before" && $0 ~ ("^### Step: " id "$") && !done { for(i=1;i<=nb;i++)print B[i]; print ""; done=1; print; seen=1; next }
-        $0 ~ ("^### Step: " id "$") { seen=1; found=1; print; next }
-        seen==1 && ($0 ~ /^### Step:/ || $0 ~ /^## Milestone:/ || $0=="---") && pos=="after" { emit(); seen=2; print; next }
-        $0 ~ ("^### Step: " id "$") { found=1 }
-        { print }
-        END{ if(pos=="after" && seen==1){ emit() }
-             if(!found && pos=="before" && !done){ exit 3 }
-             if(!found && pos=="after" && seen==0){ exit 3 } }
-      ' "$snap" > "$tmp" || die "insert-step: anchor step not found: $anchor"
+      _splice "$snap" "$pos" step "$anchor" "$blk" > "$tmp" || die "insert-step: anchor step not found: $anchor"
       [ -z "$note" ] && note="inserted step $pos $anchor"
       ;;
 
     replace-step)
-      grep -qE "^### Step: $target$" "$snap" || die "replace-step: step not found: $target"
-      # extract old block for provenance preservation
+      # provenance on unchanged fields is carried over from the old block
       local oldb="$W_TMP.old"
-      awk -v id="$target" '
-        $0 ~ ("^### Step: " id "$") { grab=1 }
-        grab==1 && NR>1 && ($0 ~ /^### Step:/ || $0 ~ /^## Milestone:/ || $0=="---") && !(($0 ~ ("^### Step: " id "$"))) { if(started)exit }
-        grab==1 { if(started && ($0 ~ /^### Step:/ && $0 !~ ("^### Step: " id "$"))) exit; print; started=1 }
-      ' "$snap" > "$oldb"
+      _step_block "$snap" "$target" > "$oldb"
+      [ -s "$oldb" ] || die "replace-step: step not found: $target"
       _preserve_provenance "$oldb" "$blk" > "$blk.merged" && mv "$blk.merged" "$blk"
-      awk -v id="$target" -v bf="$blk" '
-        BEGIN{ while((getline l<bf)>0) B[++nb]=l }
-        skip==1 { if($0 ~ /^### Step:/ || $0 ~ /^## Milestone:/ || $0=="---"){skip=0} else next }
-        $0 ~ ("^### Step: " id "$") { for(i=1;i<=nb;i++)print B[i]; print ""; skip=1; found=1; next }
-        { print }
-        END{ if(!found) exit 3 }
-      ' "$snap" > "$tmp" || die "replace-step: step not found: $target"
+      _splice "$snap" replace step "$target" "$blk" > "$tmp" || die "replace-step: step not found: $target"
       [ -z "$note" ] && note="replaced step $target"
       ;;
 
     remove-step)
-      grep -qE "^### Step: $target$" "$snap" || die "remove-step: step not found: $target"
-      awk -v id="$target" '
-        skip==1 { if($0 ~ /^### Step:/ || $0 ~ /^## Milestone:/ || $0=="---"){skip=0} else next }
-        $0 ~ ("^### Step: " id "$") { skip=1; found=1; next }
-        { print }
-        END{ if(!found) exit 3 }
-      ' "$snap" > "$tmp" || die "remove-step: step not found: $target"
+      _splice "$snap" delete step "$target" > "$tmp" || die "remove-step: step not found: $target"
       [ -z "$note" ] && note="removed step $target"
       ;;
 
     insert-milestone)
       grep -qxF "## Milestone: $new_id" "$snap" && die "insert-milestone: milestone id already exists: $new_id"
-      awk -v id="$anchor" -v pos="$pos" -v bf="$blk" '
-        BEGIN{ while((getline l<bf)>0) B[++nb]=l }
-        function emit(){ print ""; print "---"; print ""; for(i=1;i<=nb;i++) print B[i] }
-        pos=="before" && $0 ~ ("^## Milestone: " id "$") && !done { for(i=1;i<=nb;i++)print B[i]; print ""; print "---"; print ""; done=1; found=1; print; next }
-        $0 ~ ("^## Milestone: " id "$") { seen=1; found=1; print; next }
-        seen==1 && $0 ~ /^## Milestone:/ && pos=="after" { emit(); seen=2; print; next }
-        { print }
-        END{ if(pos=="after" && seen==1) emit(); if(!found) exit 3 }
-      ' "$snap" > "$tmp" || die "insert-milestone: anchor not found: $anchor"
+      _splice "$snap" "$pos" milestone "$anchor" "$blk" > "$tmp" || die "insert-milestone: anchor not found: $anchor"
       [ -z "$note" ] && note="inserted milestone $pos $anchor"
       ;;
 
     remove-milestone)
-      grep -qE "^## Milestone: $target$" "$snap" || die "remove-milestone: not found: $target"
-      awk -v id="$target" '
-        skip==1 { if($0 ~ /^## Milestone:/){skip=0} else next }
-        $0 ~ ("^## Milestone: " id "$") { skip=1; found=1; next }
-        { print }
-        END{ if(!found) exit 3 }
-      ' "$snap" > "$tmp" || die "remove-milestone: not found: $target"
+      _splice "$snap" delete milestone "$target" > "$tmp" || die "remove-milestone: not found: $target"
       [ -z "$note" ] && note="removed milestone $target"
       ;;
 
@@ -821,6 +836,7 @@ cmd_new() {
   _write_prepare "$name"
   if [ -n "$blockfile" ]; then cp "$blockfile" "$W_TMP"; else cat > "$W_TMP"; fi
   [ -s "$W_TMP" ] || die "empty journey content (provide via --block-file or stdin)"
+  _tidy_block "$W_TMP" > "$W_TMP.t" && mv "$W_TMP.t" "$W_TMP"   # all of it is new
   _write_lock
   [ "$W_EXISTED" = 0 ] || die "journey already exists: $name (use 'commit' to edit it)"
   [ -z "$note" ] && note="created journey"
