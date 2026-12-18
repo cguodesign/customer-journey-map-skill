@@ -540,13 +540,9 @@ _current_rev() { if [ -f "$W_FILE" ]; then _hash_files "$W_FILE"; else printf --
 _write_finish() {
   local op="$1" target="$2" note="$3" author="$4"
   _lock_beat
-  # stamp last-modified
-  awk -v d="$(_today_utc)" '
-    BEGIN{fc=0}
-    /^---$/{fc++}
-    fc<2 && /^last-modified:/ { print "last-modified: " d; next }
-    { print }
-  ' "$W_TMP" > "$W_TMP.stamp" && mv "$W_TMP.stamp" "$W_TMP"
+  # last-modified is not stamped: it is a reference value (rewriting it on
+  # every write made git merges of the same journey from two machines conflict
+  # on that line every time). The log holds the real write times.
 
   # validate the candidate before it touches the real file
   if ! _validate_path "$W_TMP" "$W_NAME" 1 > "$W_TMP.val" 2>&1; then
@@ -954,6 +950,15 @@ cmd_new() {
   if [ -n "$blockfile" ]; then cp "$blockfile" "$W_TMP"; else cat > "$W_TMP"; fi
   [ -s "$W_TMP" ] || die "empty journey content (provide via --block-file or stdin)"
   _tidy_block "$W_TMP" > "$W_TMP.t" && mv "$W_TMP.t" "$W_TMP"   # all of it is new
+  # last-modified starts equal to created (added after it when missing); from
+  # then on only a person changes it
+  awk '
+    $0 == "---" { fc++; if (fc == 2 && !have && held != "") print held; print; next }
+    fc == 1 && /^created:/ { cr = $0; sub(/^created:[ \t]*/, "", cr); sub(/[ \t]+$/, "", cr)
+                             print; if (!have) print "last-modified: " cr; have = 1; next }
+    fc == 1 && /^last-modified:/ { if (!have) held = $0; next }
+    { print }
+  ' "$W_TMP" > "$W_TMP.lm" && mv "$W_TMP.lm" "$W_TMP"
   _write_lock
   [ "$W_EXISTED" = 0 ] || die "journey already exists: $name (use 'commit' to edit it)"
   [ -z "$note" ] && note="created journey"
