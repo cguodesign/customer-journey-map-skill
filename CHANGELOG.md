@@ -5,6 +5,90 @@ All notable changes to the journey skill are listed here. Versions follow
 release adds capability, a major release changes a file format in a way that
 older journey files or logs cannot be read.
 
+## [0.3.0] - 2026-12-18
+
+This release changes the changelog format and adds a format version to
+journey files. Before 1.0 a minor release may do that; this one does, and
+it is not backward compatible for logs: **0.2's `audit` cannot read the
+new log rows**, and 0.3 writes only the new rows. Journey files stay
+readable by 0.2 (0.2 ignores the new `format:` key).
+
+### Changed (breaking)
+- `.journey/<name>.log` rows are now 18 tab-separated columns starting
+  with `v2`: entry id, parents, status, time, author, machine, skill
+  version, format, journey, op, target, block hash before and after, file
+  rev before and after, batch id, note. Existing 0.2 rows stay in the file
+  and are read as history before the first v2 row. `audit` prints the six
+  0.2 columns first, followed by the v2 columns (empty for 0.2 rows). Tools
+  that read the log file directly must be updated. `new` is now logged as
+  op `new` on target `@preamble`, and `register-field` on `@preamble` with
+  the field name in the note.
+- Exit codes are now distinct: 1 invalid content or argument, 2 usage
+  error, 3 conflict, 5 lock timed out or broken, 6 the file needs a newer
+  version of the skill. Usage errors used to exit 1.
+- `last-modified` is no longer rewritten on every write (it made git
+  merges of one journey edited on two machines conflict on that line
+  every time). `new` sets it to `created`; after that only a person
+  changes it. The changelog holds the real write times.
+- Journey files carry `format: <major>.<minor>` in the preamble. A file
+  without it is format 0.2; the first 0.3 write adds `format: 0.3`.
+
+### Fixed
+- Two concurrent writes to the same journey could silently lose one of
+  them. Every write (`new` and every `commit` op) now takes a lock in
+  `.journey/.locks/`, builds its result from what it read under the lock,
+  and re-checks the file right before replacing it. A change made in the
+  meantime by something that does not lock (an editor, `git pull`, an
+  older version) stops the write with exit 3 instead of being overwritten;
+  only a change landing in the last instant before the replace cannot be
+  caught. Stale locks (crashed or suspended writers) are detected by a
+  heartbeat and broken safely.
+- The result was written to the system temp dir and moved across file
+  systems, which is not atomic; it is now built in `.journey/.tmp/`.
+  Validation output no longer goes to a fixed path under `/tmp`.
+- A commit tidied blank lines across the whole file; it now tidies only
+  the block it writes, and leaves every other block byte for byte as it
+  was. `insert-milestone --after` no longer leaves a doubled `---`
+  separator before the new milestone and none before the next one.
+- The field-table cache was keyed on the schema's mtime in a shared temp
+  dir, so two schema versions could read each other's fields and other
+  users on a shared machine were blocked. It is keyed on the schema's
+  content, in `$XDG_CACHE_HOME/journey-skill` (mode 700).
+- A journey left half-merged by git (with `<<<<<<<` / `=======` /
+  `>>>>>>>` conflict markers) passed `validate`, and a write on top of it
+  succeeded and kept the markers in the file. `validate` now reports each
+  marker line as an error, so every write to such a file is refused
+  (exit 1) and the file is left as it was.
+- `validate` on a file with thousands of errors took seconds to sort them.
+
+### Added
+- `show-step <journey> <id>` prints a block with its hash and the file's
+  rev. `commit … --expect-block <hash>` refuses (exit 3) if that block
+  changed since it was read; writes by others to other steps do not
+  conflict. `--expect <rev>` does the same for the whole file. Both are
+  optional. Every write prints the new rev and block hash.
+- Every write is traced: the log row is written before the file is
+  replaced, and an `abort` row withdraws it if the write does not land. A
+  write interrupted after logging is withdrawn by the next write; a change
+  made outside journey.sh (git merge, hand edit) is recorded as an
+  `external` entry; logs merged from two machines are joined by the next
+  write, with a warning.
+- `verify-log <journey>` checks that a changelog reads as one history.
+- `.journey/.gitattributes` is written with `*.log merge=union` so git
+  merges changelogs from two machines line by line; `validate` warns when
+  that rule is not in effect.
+- `journey.schema.md` gives every field a **Since** column. A write sets
+  `format` to the higher of the file's format and what its words need; it
+  never goes down. On a file of a newer minor format, `validate` reports
+  unknown fields already in the file as warnings and a write keeps them
+  (`replace-step` puts them back if the new block leaves them out); an
+  unknown field in a line the write adds is still an error. A file of a
+  newer major format is read-only (exit 6).
+- `scripts/README.md` and `journey.format.md` document the write path, the
+  changelog, format versions, and how to share journeys through git
+  (sync folders such as iCloud Drive or Dropbox are not supported). The
+  script needs bash 3.2 (it is not a POSIX `sh` script).
+
 ## [0.2.1] - 2026-11-01
 
 ### Fixed

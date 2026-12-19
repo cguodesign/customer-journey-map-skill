@@ -128,11 +128,23 @@ hand-editing or hand-maintaining a log:
 
 - **`scripts/journey.sh validate <journey>`** — check a map is well-formed before/after edits.
 - **`scripts/journey.sh new <journey>`** — create a journey (Plan's first write). You compose the
-  full file (preamble + milestones + steps); the script validates, writes, and logs `create`.
+  full file (preamble + milestones + steps); the script validates, writes, and logs `new`.
 - **`scripts/journey.sh commit <journey> <op>`** — block-level node CRUD (`insert-step` /
   `replace-step` / `remove-step` / `insert-milestone` / `remove-milestone`). You compose the
   full node block; the script places it, validates, and appends the changelog. **Logging is the
   write path** — never hand-maintain a changelog. Emit only the one changed block, not the file.
+- **Read before you change a block, and say what you read.** Several agents (or people) may be
+  writing the same journey. Before `replace-step` / `remove-step` / `remove-milestone`, run
+  `scripts/journey.sh show-step <journey> <id>`: it prints the block with its `block:` hash and
+  the file's `rev:`. Pass the hash back with **`--expect-block <hash>`** on the write. If the
+  block changed since you read it the write is refused with exit code 3 and nothing is written:
+  run `show-step` again, merge your change into what is there now, and retry. Writes to other
+  steps by others in the meantime do not conflict. For inserts, `--expect <rev>` is available
+  when the whole file must be unchanged. Exit 5 means the journey was locked by another writer
+  for too long; retry. Exit 6 means the file needs a newer version of the skill: do not write it.
+- **After `git pull` / `git merge` brings in changes to `.journey/`**, run
+  `scripts/journey.sh verify-log <journey>`. The next write records the merge in the changelog;
+  look at the merged file to check that both sides' changes are there.
 - **`scripts/journey.sh query …` / `search …` / `audit …`** — structured search across the
   dataset and changelog (used heavily in Review).
 - **`scripts/journey.sh theme <file>.html`** — install the colour token layer into a rendering,

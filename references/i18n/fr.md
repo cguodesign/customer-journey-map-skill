@@ -25,6 +25,7 @@ French and you need to map the user's words to a field, or to label fields in a 
 | `description` | Description | résumé |
 | `persona` | Persona | acteur, qui |
 | `milestone` | Phase | jalon, étape du parcours |
+| `format` | Version du format | numéro de format |
 | `emotion` | Émotion | ressenti, sentiment, humeur |
 | `emotionValence` | Score émotionnel | valence, note émotionnelle |
 | `emotionIntensity` | Intensité émotionnelle | intensité |
