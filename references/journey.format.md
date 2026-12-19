@@ -411,7 +411,7 @@ Before 1.0 there is no compatibility promise between versions: 0.2 reads a 0.3 f
 - Writes go through `journey.sh`, which locks the journey while it writes (`.journey/.locks/`), builds the result from what it read under the lock, and re-checks the file right before replacing it. A change made by something that does not lock (an editor, `git pull`, an older version of the skill) in the meantime stops the write with exit code 3 instead of being overwritten — except in the last instant before the replace (one file check), which a shell script cannot close: avoid editing a journey by hand while an agent writes it.
 - `.journey/.locks/` and `.journey/.tmp/` are local and ignored by git. `.journey/.gitattributes` (written by `journey.sh`) makes git merge the changelogs line by line (`merge=union`), so changelogs appended on two machines merge without conflicts.
 - Sync journeys between machines through git. Sync folders such as iCloud Drive or Dropbox create "conflicted copy" files and do not keep locks working; they are not supported. Keep `.journey/` on a local disk or in a git working tree.
-- Two people editing the same step on two machines get a normal git conflict in the journey file; resolve it, then run `journey.sh validate` and `verify-log`.
+- Two people editing the same step on two machines get a normal git conflict in the journey file. Until it is resolved, `validate` reports each conflict marker line as an error and every write to the file is refused (exit 1); resolve it, then run `journey.sh validate` and `verify-log`.
 
 ---
 
