@@ -214,6 +214,10 @@ _validate_path() {
       }
     }
 
+    # a git merge left this file half-merged: it is not a journey until resolved
+    /^(<<<<<<<|>>>>>>>|\|\|\|\|\|\|\|)( |$)/ || $0=="=======" {
+      add(FNR,"git conflict marker: resolve the merge in this file first (then validate and verify-log)"); next
+    }
     {
       # --- preamble fence tracking ---
       if ($0=="---") {

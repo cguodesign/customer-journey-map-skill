@@ -54,6 +54,11 @@ readable by 0.2 (0.2 ignores the new `format:` key).
   dir, so two schema versions could read each other's fields and other
   users on a shared machine were blocked. It is keyed on the schema's
   content, in `$XDG_CACHE_HOME/journey-skill` (mode 700).
+- A journey left half-merged by git (with `<<<<<<<` / `=======` /
+  `>>>>>>>` conflict markers) passed `validate`, and a write on top of it
+  succeeded and kept the markers in the file. `validate` now reports each
+  marker line as an error, so every write to such a file is refused
+  (exit 1) and the file is left as it was.
 - `validate` on a file with thousands of errors took seconds to sort them.
 
 ### Added
