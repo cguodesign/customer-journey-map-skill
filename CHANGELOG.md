@@ -12,6 +12,8 @@ journey files. Before 1.0 a minor release may do that; this one does, and
 it is not backward compatible for logs: **0.2's `audit` cannot read the
 new log rows**, and 0.3 writes only the new rows. Journey files stay
 readable by 0.2 (0.2 ignores the new `format:` key).
+What to do when you update, and what changes for scripts and tools that
+read journeys: [`UPGRADING.md`](UPGRADING.md).
 
 ### Changed (breaking)
 - `.journey/<name>.log` rows are now 18 tab-separated columns starting
@@ -57,8 +59,8 @@ readable by 0.2 (0.2 ignores the new `format:` key).
 - A journey left half-merged by git (with `<<<<<<<` / `=======` /
   `>>>>>>>` conflict markers) passed `validate`, and a write on top of it
   succeeded and kept the markers in the file. `validate` now reports each
-  marker line as an error, so every write to such a file is refused
-  (exit 1) and the file is left as it was.
+  marker line as an error, and a write whose result still contains
+  markers is refused (exit 1), leaving the file as it was.
 - `validate` on a file with thousands of errors took seconds to sort them.
 
 ### Added
