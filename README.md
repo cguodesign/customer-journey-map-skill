@@ -175,6 +175,7 @@ Then just start talking:
 It activates automatically from its description; the map is written to `./.journey/`. In
 Codex you can also type `$journey` to invoke it, or `/skills` to browse. **New here?** Take
 the 10-minute guided tour in [`demos/walkthrough.md`](demos/walkthrough.md).
+**Updating from 0.2?** See [`UPGRADING.md`](UPGRADING.md).
 
 > Team collaboration (one shared, synthesized map across many contributors) is on the
 > roadmap — its data foundation is already in place: every change is attributed and logged
