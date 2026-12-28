@@ -91,13 +91,15 @@ comes from **one** journey file — fifteen steps, read for different rooms. (Fu
 > - [ ] An automated rejection states that it was automated, and offers one correction path.
 
 **Interactive HTML** — self-contained, explorable maps. Rendering is a *choice*, not a fixed
-output; you just ask. All nine are live — open each one from
+output; you just ask. Eleven layouts, five mediums; open them from
 [`demos/gallery/`](demos/gallery/#rendering-showcase--explore-live), or explore the example journeys on the
 [showcase site](https://cguodesign.github.io/customer-journey-map-skill/examples/).
 
 | Effect | What you say |
 |---|---|
-| ![Multi-view — emotion curve / timeline / cards](https://raw.githubusercontent.com/cguodesign/customer-journey-map-skill/gh-pages/img/hero-multiview.png) | *"Make an interactive map our team can pull up in the review."* |
+| ![User journey map: milestones as columns, the experience as rows](https://raw.githubusercontent.com/cguodesign/customer-journey-map-skill/gh-pages/img/journey-map.png) | *"Make an interactive map of this journey."* |
+| ![The same journey as one slide](https://raw.githubusercontent.com/cguodesign/customer-journey-map-skill/gh-pages/img/slide.png) | *"One slide for the review, please."* |
+| ![Multi-view — emotion curve / timeline / cards](https://raw.githubusercontent.com/cguodesign/customer-journey-map-skill/gh-pages/img/hero-multiview.png) | *"Give each team its own tab."* |
 | ![Emotion curve across the journey](https://raw.githubusercontent.com/cguodesign/customer-journey-map-skill/gh-pages/img/emotion-curve.png) | *"Plot the emotional arc — I want to see where it bottoms out."* |
 | ![Flow graph showing the journey's forks, loop and dead end](https://raw.githubusercontent.com/cguodesign/customer-journey-map-skill/gh-pages/img/flow-graph.png) | *"Show me where this journey actually forks — and where it dead-ends."* |
 | ![The journey drawn to true time scale](https://raw.githubusercontent.com/cguodesign/customer-journey-map-skill/gh-pages/img/time-to-scale.png) | *"Draw the time to scale. I want to see how much of this is waiting."* |
@@ -105,7 +107,7 @@ output; you just ask. All nine are live — open each one from
 | ![Brand-themed swimlane service blueprint](https://raw.githubusercontent.com/cguodesign/customer-journey-map-skill/gh-pages/img/swimlane-themed.png) | *"Render it as a swimlane, themed to our brand colors."* |
 | ![Storyboard](https://raw.githubusercontent.com/cguodesign/customer-journey-map-skill/gh-pages/img/storyboard.png) | *"Turn it into a storyboard, scene by scene."* |
 
-Plus a dark timeline where the weeks-long wait dwarfs every step, and the whole service
+Plus a duration timeline where the weeks-long wait dwarfs every step, and the whole service
 blueprint on a pannable canvas.
 
 **The same map, made for where it goes.** Say *"make it a slide"*, *"a figure for my document"*,
