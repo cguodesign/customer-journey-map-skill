@@ -263,3 +263,29 @@ html:has(.docs-layout){scroll-behavior:auto}
 @keyframes cjm-gap-pulse{0%,100%{opacity:.35;transform:scale(1)}50%{opacity:1;transform:scale(1.5)}}
 @keyframes cjm-gap-band{0%,100%{opacity:.5}50%{opacity:1}}
 @media(prefers-reduced-motion:reduce){.cjm-missing-dot,.cjm-gap-band{animation:none}}
+
+/* Blog post: the docs text styles in one centred column; figures are hairlines, dots and short labels. */
+.post{--moment:#f87171;max-width:calc(760px + 2*var(--gutter));margin:auto;padding:64px var(--gutter) 0}
+html[data-site-theme=light] .post{--moment:#c81e1e}
+.post-meta{display:flex;gap:24px}.doc-body .post-meta{font:12px var(--mono)}.post .lead{margin-top:28px}
+.doc-body.post section>p{font-size:15px}.doc-body.post pre{margin:0 0 20px}.post section:last-child{border-bottom:0}
+.post-figure{margin:30px 0 0;padding:28px;border:1px solid var(--line);color:var(--ink);font-size:13px;line-height:1.6}
+.post-figure figcaption{margin-top:24px;padding-top:14px;border-top:1px solid var(--line);font-size:12px;line-height:1.8;color:var(--muted)}
+.post-figure b{font-weight:400}.doc-body .post-figure p{font-size:13px;line-height:1.6;margin:0}
+.post-count{display:grid;grid-template-columns:1fr auto;align-items:end;gap:12px}.post-count+.post-count{margin-top:30px}
+.post-count p b{display:block;font:12px var(--mono);color:var(--ink)}.post-count strong{font-size:34px;font-weight:400;line-height:1.1;letter-spacing:-.04em}.post-moment{color:var(--moment)}
+.post-cells{grid-column:1/-1;display:grid;grid-template-columns:repeat(20,1fr);gap:4px}.post-cells i{height:26px;border:1px dashed var(--faint);opacity:.6}.post-cells .kept{border:0;background:var(--ink);opacity:1}
+.post-lane{display:grid;grid-template-columns:1fr 44px 88px 44px 1fr;align-items:center;min-height:64px}.post-lane>span:first-child{text-align:right}
+.post-lane b{align-self:stretch;display:grid;place-items:center;border-inline:1px solid var(--line);font:12px var(--mono);text-align:center}.post-lane-head{min-height:34px;color:var(--muted)}.post-lane-head b{border:0;font:inherit}
+.post-lane i{position:relative;height:1px;margin:0 7px}.post-lane .to-left,.post-lane .blocked{background:currentColor}
+.post-lane .to-left:before{content:'';position:absolute;left:0;top:-3px;width:6px;height:6px;border:solid currentColor;border-width:0 0 1px 1px;transform:rotate(45deg)}
+.post-lane .blocked:before,.post-lane .blocked:after{content:'';position:absolute;right:0;top:-6px;width:1px;height:13px;background:currentColor;transform:rotate(45deg)}.post-lane .blocked:after{transform:rotate(-45deg)}
+.post-graph{position:relative;height:240px}.post-graph svg{position:absolute;inset:0;width:100%;height:100%}.post-graph path{fill:none;stroke:currentColor;stroke-width:1.1;vector-effect:non-scaling-stroke;opacity:.6}
+.post-graph i{position:absolute;width:11px;height:11px;margin:-5.5px;border-radius:50%;background:var(--ink)}.post-graph .join{background:var(--bg);border:1.5px solid var(--ink)}
+.post-graph p{position:absolute;width:max-content;max-width:128px;text-align:center;transform:translate(-50%,14px)}.post-graph p.above{transform:translate(-50%,calc(-100% - 12px))}.post-graph p:has(span){max-width:190px}.post-graph p.after{max-width:29%;text-align:left;transform:translate(-4px,14px)}.post-graph p b{display:block;color:var(--ink)}
+.post-trace ol{list-style:none;margin:0;padding:0}.doc-body .post-trace li{display:grid;grid-template-columns:11px 64px 1fr auto;gap:4px 14px;align-items:center;padding:14px 0;font-size:13px;line-height:1.6;color:var(--ink)}.post-trace li+li{border-top:1px solid var(--line)}.post-trace li:first-child{padding-top:0}.post-trace li:last-child{padding-bottom:0}
+.post-trace small{font-size:12px;color:var(--muted)}.post-trace i{width:9px;height:9px;border:1px solid var(--ink);border-radius:50%}.post-trace .kept{background:var(--ink)}.post-trace .lost{border-style:dashed;opacity:.7}
+.post-how{margin-top:28px}.doc-body .post-how h3{margin:0 0 10px;font-size:14px;font-weight:400;color:var(--ink)}.doc-body .post-how p{font-size:14px;line-height:1.85;margin:0 0 10px}.doc-body.post .post-how pre{margin:16px 0 0;font-size:12px}
+.post h2{line-height:1.4}.post figcaption code{white-space:nowrap}
+.post-links{display:flex;flex-wrap:wrap;gap:12px 28px}.doc-body .post-links{margin-top:28px}
+@media(max-width:760px){.post{padding-top:40px}.post-figure{padding:20px 16px}.post-cells{gap:3px}.post-lane{grid-template-columns:1fr 24px 76px 24px 1fr}.post-lane i{margin-inline:4px}.post-lane .blocked{margin-right:8px}.doc-body .post-trace li{grid-template-columns:11px 1fr auto}.post-trace li span{grid-column:2/-1;grid-row:2}.post-trace li small{text-align:right}}
