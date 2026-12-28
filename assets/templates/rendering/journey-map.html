@@ -275,7 +275,7 @@
 
   .scroll{overflow-x:auto;border:1px solid var(--line-strong);border-radius:var(--radius)}
   table{border-collapse:separate;border-spacing:0;table-layout:fixed;width:100%}
-  col.axis{width:112px}
+  col.axis{width:132px}
   th,td{padding:12px 14px;text-align:left;vertical-align:top;font-weight:400;border-top:1px solid var(--line);border-left:1px solid var(--line);overflow-wrap:anywhere}
   thead th{border-top:0;background:var(--surface-2)}
   thead th strong{display:block;font-size:15px;line-height:1.35;font-weight:600}
@@ -331,7 +331,7 @@
   dialog dd p+p{margin-top:4px}
   .close{position:absolute;top:22px;right:24px;border:1px solid var(--line-strong);border-radius:var(--radius-sm);padding:3px 9px}
 
-  @media (max-width:760px){body{padding:52px 16px 32px}col.axis{width:84px}th,td{padding:10px}}
+  @media (max-width:760px){body{padding:52px 16px 32px}col.axis{width:104px}tbody .axis{font-size:11.5px}th,td{padding:10px}}
   @media print{@page{size:A3 landscape;margin:12mm}body{padding:0}.scroll{overflow:visible}.axis{position:static}.link,.src{text-decoration:none}tr{break-inside:avoid}}
 </style>
 </head>
@@ -613,7 +613,7 @@ if (typeof document !== "undefined") (function () {
   var some = map.steps.some(function (s) { return s.reached; });
   var html = '<header class="head"><h1>' + esc(data.title) + '</h1><p>' + people.map(function (p) { return '<b>' + esc(p.name) + '</b>' + (p.role ? " · " + esc(p.role) : ""); }).join("; ") +
     '</p><p>' + esc(W.count.replace("{s}", map.steps.length)) + (data.updated ? " · " + esc(W.updated.replace("{d}", data.updated)) : "") + '</p></header>' +
-    '<div class="scroll" tabindex="0" role="region" aria-label="' + esc(data.title) + '"><table style="min-width:' + (112 + n * (map.bySteps ? 184 : 208)) + 'px"><colgroup><col class="axis">' + map.columns.map(function () { return "<col>"; }).join("") + '</colgroup><thead>' +
+    '<div class="scroll" tabindex="0" role="region" aria-label="' + esc(data.title) + '"><table style="min-width:' + (132 + n * (map.bySteps ? 184 : 208)) + 'px"><colgroup><col class="axis">' + map.columns.map(function () { return "<col>"; }).join("") + '</colgroup><thead>' +
     (map.band ? '<tr class="band"><th class="axis"></th><th colspan="' + n + '">' + esc(map.band.title) + '</th></tr>' : "") +
     '<tr><th class="axis"></th>' + map.columns.map(function (c) {
       var s = c.steps[0], why = map.bySteps ? reached(s) : "";
