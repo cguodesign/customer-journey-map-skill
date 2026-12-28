@@ -116,7 +116,8 @@ either:
 
 ```bash
 journey.sh theme map.html --primary '#6C2BD9' --surface '#fff' --text '#1a1320'
-journey.sh theme map.html --preset paper     # or: midnight, blueprint, contrast
+journey.sh theme map.html --color paper      # or: blueprint, contrast, graphite, midnight, cyanotype
+journey.sh theme map.html --font serif       # or: sans, rounded, condensed
 ```
 
 Four seed values re-derive the whole palette: lane tints, valence scale, rules, shadows,

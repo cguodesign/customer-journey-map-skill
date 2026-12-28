@@ -148,8 +148,9 @@ hand-editing or hand-maintaining a log:
 - **`scripts/journey.sh query …` / `search …` / `audit …`** — structured search across the
   dataset and changelog (used heavily in Review).
 - **`scripts/journey.sh theme <file>.html`** — install the colour token layer into a rendering,
-  or re-seed it to the user's brand (`--preset paper|midnight|blueprint|contrast`, or
-  `--primary/--surface/--text …`). Renderings are written with `var(--…)` only; this command
+  or re-seed it to the user's brand (`--color paper|blueprint|contrast|graphite|midnight|cyanotype`, or
+  `--primary/--surface/--text …`), and independently set its font
+  (`--font sans|serif|rounded|condensed`). Renderings are written with `var(--…)` only; this command
   owns the palette, including the light/dark specificity rules a hand-edit gets wrong. See
   `references/html-rendering-guide.md`.
 
@@ -208,7 +209,8 @@ For field vocabulary, format syntax, and HTML rendering:
 - **`references/journey.format.md`** — Canonical markdown format: preamble structure, milestone/step syntax, provenance notation, cross-references, complete example.
 - **`references/html-rendering-guide.md`** — Interactive HTML rendering: combination matrix, selection logic, color system, data-to-visual mapping.
 - **`assets/theme/`** — `journey-tokens.css` (the three-tier colour system every rendering
-  inlines) + `presets/` (paper, midnight, blueprint, contrast). Installed and re-seeded with
+  inlines) + `presets/` (paper, blueprint, contrast, graphite, midnight, cyanotype) + `fonts/` (sans, serif,
+  rounded, condensed). Installed and re-seeded with
   `journey.sh theme`; renderings themselves carry no literal colours.
 - **`assets/templates/rendering/`** — 5 rendering modes (card-grid, timeline, swimlane, emotion-curve, storyboard). HTML structure + CSS.
 - **`assets/templates/interaction/`** — 4 interaction modes (scroll-driven, focus+context, zoom-pan, multi-view). JS behavior patterns.

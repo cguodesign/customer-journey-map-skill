@@ -1,0 +1,11 @@
+/* cyanotype — a sun print: white lines on Prussian blue. The blue is the
+   ground, not an accent. mode: dark */
+--brand-surface:    oklch(26.5% 0.088 257);
+--brand-text:       oklch(98% 0.008 240);
+--brand-primary:    oklch(89% 0.045 240);
+--brand-secondary:  oklch(80% 0.050 245);
+--brand-positive:   oklch(26.5% 0.088 257);
+--brand-negative:   oklch(98% 0.008 240);
+--brand-machine:    oklch(76% 0.045 248);
+--brand-attention:  oklch(72% 0.170 24);
+--brand-on-primary: oklch(26.5% 0.088 257);

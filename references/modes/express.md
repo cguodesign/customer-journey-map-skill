@@ -41,7 +41,9 @@ Transform journey understanding into audience-appropriate output.
 
    ```
    journey.sh theme <file>.html --init          # default palette, follows the reader
-   journey.sh theme <file>.html --preset paper  # or the user's own brand:
+   journey.sh theme <file>.html --color paper   # paper | blueprint | contrast | graphite | midnight | cyanotype
+   journey.sh theme <file>.html --font serif    # sans | serif | rounded | condensed; also corners and icon strokes
+   # or the user's own brand colours:
    journey.sh theme <file>.html --primary '<their colour>' --surface '<theirs>' --text '<theirs>'
    ```
 

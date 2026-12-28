@@ -21,7 +21,7 @@
     emo      ← `emotion` label
     time     ← `duration` / `waitTime`
     mot/fail ← `momentOfTruth` → ★ marker · `failureMode` present → ⚠ marker
-  Markers are semantic & fixed (red ★ moment of truth, dark-yellow ⚠ failure), per the color guide.
+  Markers are semantic & fixed (red ★ moment of truth, ink ⚠ failure), per the color guide.
   Replace the placeholder `board` array below with the journey's steps. Insert {m:'…'} rows for milestone bands.
 -->
 <style>
@@ -42,8 +42,9 @@
    scale between them, and ONE hue (attention) for the moment of truth. Emotion
    valence is a lightness ramp from paper (positive, drawn hollow) to ink
    (negative, drawn solid), never a red/green pair, so the one hue on the page
-   is always the one thing to look at. Presets and brand reseeds may bring hue
-   back; the default does not.
+   is always the one thing to look at. Every preset keeps this: it tints the
+   ground and the ink within one hue family, and red stays with the moment of
+   truth. A user's own brand seeds may bring a second hue.
 
    OVERRIDING TIER 1 (brand themes, paper artifacts): the dark blocks below are
    selected by :root:not([data-theme="light"]) and :root[data-theme="dark"],
@@ -79,7 +80,9 @@
   /* categorical seed — Okabe-Ito, distinguishable under all three common
      colour-vision deficiencies. Independent of brand on purpose (see
      html-rendering-guide § accessibility); override only if the brand's own
-     categorical palette has been checked for the same. */
+     categorical palette has been checked for the same. No shipped layout uses
+     them: they are for a map whose groups the user asked to colour-code, and
+     then --cat-2 stays out, because it sits too close to the red. */
   --brand-cat-1:      oklch(56% 0.108 248);     /* blue            */
   --brand-cat-2:      oklch(62% 0.155 42);      /* vermillion      */
   --brand-cat-3:      oklch(60% 0.098 168);     /* bluish green    */
@@ -299,7 +302,7 @@
   .pers .chip{width:15px;height:15px;border-radius:50%;background:var(--ink);color:var(--surface-2);font-size:8px;display:flex;align-items:center;justify-content:center;border:1px solid var(--surface-2)}
   .marks{position:absolute;left:6px;bottom:24px;display:flex;gap:4px}
   .mk{font-size:8px;letter-spacing:.08em;text-transform:uppercase;padding:1px 5px;border:1px solid;border-radius:2px;background:color-mix(in oklab, var(--bg) 90%, transparent)}
-  .mk.mot{color:var(--marker-fail);border-color:var(--marker-fail)}.mk.fail{color:var(--marker-critical);border-color:var(--marker-critical)}
+  .mk.mot{color:var(--marker-critical);border-color:var(--marker-critical)}.mk.fail{color:var(--marker-fail);border-color:var(--marker-fail)}
   .action{font-size:12px}.action .ph{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 5px}
   .dlg{font-size:12px}.dlg .q{font-style:italic;margin:0 0 8px;border-left:2px solid var(--ink);padding-left:8px}
   .dlg .note{font-size:11px;color:var(--muted);margin:0 0 6px}.dlg .emo{font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}

@@ -100,7 +100,7 @@ if audience is mixed (multiple needs):
 1. **Palette type must match data semantics.**
    - **Categorical** (distinct hues, equal perceptual weight): unordered groups — personas, channels, service layers. Limit to 6–8 distinct hues; beyond that, group as "Other" or restructure.
    - **Sequential** (single hue, light-to-dark): ordered magnitude — duration, drop-off rate, priority score. Never use rainbow gradients.
-   - **Diverging** (two hues meeting at neutral midpoint): data with meaningful center — emotion valence (negative ↔ positive), satisfaction delta.
+   - **Diverging** (two ends meeting at a neutral midpoint): data with meaningful center — emotion valence (negative ↔ positive), satisfaction delta. Here the two ends are ground and ink, not two hues.
 
 2. **Use perceptually uniform color space (LCH/CIELAB) for interpolation.** Equal numerical steps must produce equal perceived color change. HSL/RGB create misleading brightness variation that biases interpretation. When generating intermediate steps between two brand colors, interpolate in LCH, not HSL.
 
@@ -111,22 +111,23 @@ if audience is mixed (multiple needs):
    - Lightness → ordinal/sequential (intensity encodes magnitude)
    - Saturation → emphasis only (not for primary data encoding)
 
-5. **Respect natural semantic associations.** Red = negative/hot/danger, green = positive/growth, orange = warning, blue = neutral/cold/trust. Violating these (e.g., green for loss) creates cognitive friction. When brand colors conflict with semantic expectations, use brand for chrome/identity and semantic colors for data.
+5. **Red means one thing here: the moment of truth.** Not "bad", not "failed", not "urgent". Negative emotion is dark; a failure is a glyph or a word.
 
-6. **One hue on the page by default.** The shipped palette is neutral: white paper, near-black ink, a grey scale between, and a single red that belongs to the moment of truth. Emotion valence is encoded by **lightness and fill**, not by hue — positive points are hollow (paper), negative points are solid (ink), neutral sits between — so the one colour on the page is always the one thing to look at. A preset or a brand reseed may bring a positive/negative hue pair back; the default does not, and a rendering must still read when it is switched to one that does not.
+6. **One accent on the page, in every preset.** The accent is red and it belongs to the moment of truth. The default palette is neutral: white paper, near-black ink, a grey scale between. The other presets tint the ground and the ink within one hue family and add no second accent. Emotion valence is encoded by **lightness and fill**, not by hue — positive points are hollow (paper), negative points are solid (ink), neutral sits between — so the one colour on the page is always the one thing to look at. Never add a second bright colour for failures, pain points, opportunities, links or search hits: use ink, weight, a glyph or a label. A user's own brand seeds may bring in one more hue (`--primary`); if that hue is red, tell the user it will compete with the moment of truth and offer their ink colour instead.
 
 ### The token layer — where colour actually comes from
 
 **Renderings do not contain colours. They contain token names.** The palette ships as
 `assets/theme/journey-tokens.css` and is *inlined* into each rendering (a rendering must
-survive being emailed, so it cannot link a stylesheet). Two marked regions carry it:
+survive being emailed, so it cannot link a stylesheet). Marked regions carry it:
 
 ```
 /* tokens:begin */   the shipped three-tier system, written by the script   /* tokens:end */
-/* theme:begin */    this artifact's own Tier-1 seeds, usually empty        /* theme:end */
+/* theme:begin */    this artifact's own colour seeds, usually empty        /* theme:end */
+/* font:begin */     this artifact's own font seeds, if a font was chosen   /* font:end */
 ```
 
-A third region, `<!-- switcher:begin -->`, carries the in-page theme control that ships with
+One more region, `<!-- switcher:begin -->`, carries the in-page theme control that ships with
 the tokens: **Light · Dark · Paper · Brand**. A rendering opens light, on the neutral default
 palette, and the reader re-seeds it live — the control writes Tier-1 values as inline properties on `<html>`, which beats every
 stylesheet rule and so sidesteps the specificity trap below entirely. Pass `--no-switcher`
@@ -136,9 +137,10 @@ Never write these regions by hand. `journey.sh theme <file>` owns them:
 
 ```
 journey.sh theme map.html --init                 # tokens + switcher; opens light
-journey.sh theme map.html --preset paper         # paper | midnight | blueprint | contrast
+journey.sh theme map.html --color paper          # default | paper | blueprint | contrast | graphite | midnight | cyanotype
+journey.sh theme map.html --font serif           # sans | serif | rounded | condensed
 journey.sh theme map.html --primary '#6C2BD9' --surface '#fff' --text '#1a1320'
-journey.sh theme map.html --clear                # back to default
+journey.sh theme map.html --clear                # back to the default colour and font
 journey.sh theme map.html                        # report what it currently carries
 ```
 
@@ -207,7 +209,8 @@ the surface colour and writes the matching selector; hand-edit and you own this.
 - Colour is never the sole encoding — pair with position, a glyph, a numeral, or a label.
 - The categorical seeds are Okabe-Ito: distinguishable under all three common
   colour-vision deficiencies. A brand that overrides them owns redoing that check.
-- Blue-orange is the safe pair. Red-green always needs a second channel.
+- No shipped layout uses the categorical colours. Use them only when the user asks to
+  colour-code groups, and leave out `--cat-2`: it sits too close to the red.
 
 
 ### Color Application Rules
@@ -239,7 +242,7 @@ Field values are shown as written.
 | `emotionValence` | Left border bar color |
 | `dropoffRate` / primary metric | Top-right numeric badge |
 | `momentOfTruth` | Red dot marker |
-| `failureMode` | Yellow dot marker |
+| `failureMode` | Ink dot marker (`--marker-fail`), with a label |
 | `persona` | Avatar initial pill |
 | `duration` | Clock icon + text |
 | `channel` | Small pill tag |
@@ -248,11 +251,11 @@ Field values are shown as written.
 
 | Schema field | Visual |
 |--------------|--------|
-| `frontstage` | Expandable section, yellow background |
-| `backstage` | Expandable section, grey background |
-| `supportProcess` / `systems` | Expandable section, light grey background |
-| `painPoint` | Orange-underlined label |
-| `opportunity` | Green dashed-border label |
+| `frontstage` | Expandable section, `--layer-customer-bg` |
+| `backstage` | Expandable section, `--layer-backstage-bg` |
+| `supportProcess` / `systems` | Expandable section, `--layer-support-bg` |
+| `painPoint` | Label with a solid underline (`--marker-pain`) |
+| `opportunity` | Label with a dashed border (`--marker-opportunity`) |
 | `failureMode` (detail) | Risk section with description |
 | `next` | Solid flow arrow to target step |
 | `recoveryPath` | Dashed flow arrow to recovery step |
@@ -301,7 +304,7 @@ One row ("cut") per step, in a Cut / Frame / Action / Dialogue / Time table.
 | `description` / `touchpoint` / setting | Scene caption inside the frame (the "shot") + a stock line-art glyph chosen from `channel`/`doing`/`emotion` |
 | `persona` | Initial chips, top-right of the frame |
 | `momentOfTruth` | ★ marker (red) in the frame |
-| `failureMode` present | ⚠ marker (dark yellow) in the frame |
+| `failureMode` present | ⚠ marker (ink) in the frame |
 | `description` + `doing` | Action column |
 | `thinking` | Dialogue (the character's line) |
 | `painPoint` / `failureMode` / `opportunity` | Notes under the dialogue |

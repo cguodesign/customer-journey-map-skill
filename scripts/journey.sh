@@ -1886,7 +1886,7 @@ EXIT CODES
 
 THEME
   --init                 write/refresh the shipped token layer into the file
-  --color <name>         default | paper | blueprint | contrast | midnight
+  --color <name>         default | paper | blueprint | contrast | graphite | midnight | cyanotype
                          (--preset <name> is the older spelling and keeps working)
   --font <name>          sans | serif | rounded | condensed; also sets corners and icon strokes.
                          --color and --font are independent: setting one leaves the other alone

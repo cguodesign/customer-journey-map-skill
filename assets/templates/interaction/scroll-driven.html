@@ -28,8 +28,9 @@
    scale between them, and ONE hue (attention) for the moment of truth. Emotion
    valence is a lightness ramp from paper (positive, drawn hollow) to ink
    (negative, drawn solid), never a red/green pair, so the one hue on the page
-   is always the one thing to look at. Presets and brand reseeds may bring hue
-   back; the default does not.
+   is always the one thing to look at. Every preset keeps this: it tints the
+   ground and the ink within one hue family, and red stays with the moment of
+   truth. A user's own brand seeds may bring a second hue.
 
    OVERRIDING TIER 1 (brand themes, paper artifacts): the dark blocks below are
    selected by :root:not([data-theme="light"]) and :root[data-theme="dark"],
@@ -65,7 +66,9 @@
   /* categorical seed — Okabe-Ito, distinguishable under all three common
      colour-vision deficiencies. Independent of brand on purpose (see
      html-rendering-guide § accessibility); override only if the brand's own
-     categorical palette has been checked for the same. */
+     categorical palette has been checked for the same. No shipped layout uses
+     them: they are for a map whose groups the user asked to colour-code, and
+     then --cat-2 stays out, because it sits too close to the red. */
   --brand-cat-1:      oklch(56% 0.108 248);     /* blue            */
   --brand-cat-2:      oklch(62% 0.155 42);      /* vermillion      */
   --brand-cat-3:      oklch(60% 0.098 168);     /* bluish green    */
@@ -265,7 +268,7 @@ body{font-family:var(--font);background:var(--surface-2);color:var(--ink)}
 .block-detail{display:none;margin-top:10px;padding:10px;background:var(--line);border-radius:4px;font-size:13px;color:var(--ink-muted)}
 .block.expanded .block-detail{display:block}
 /* --- Search highlight --- */
-mark{background:var(--marker-critical);border-radius:2px}
+mark{background:var(--accent-soft);color:inherit;border-radius:2px}
 .block.hidden{display:none}
 </style>
 </head>

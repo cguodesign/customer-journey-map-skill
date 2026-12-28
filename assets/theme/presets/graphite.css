@@ -1,0 +1,11 @@
+/* graphite — charcoal ground, warm white ink, a trace of sage in the greys.
+   A softer dark than midnight. mode: dark */
+--brand-surface:    oklch(17.5% 0.004 130);
+--brand-text:       oklch(93% 0.008 115);
+--brand-primary:    oklch(82% 0.030 125);
+--brand-secondary:  oklch(72% 0.018 125);
+--brand-positive:   oklch(17.5% 0.004 130);
+--brand-negative:   oklch(93% 0.008 115);
+--brand-machine:    oklch(68% 0.012 125);
+--brand-attention:  oklch(68% 0.185 25);
+--brand-on-primary: oklch(17.5% 0.004 130);
