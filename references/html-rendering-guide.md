@@ -6,23 +6,39 @@ Runtime reference for the Interactive HTML expression. Guides rendering mode sel
 
 ## Combination Selection
 
-The Interactive HTML output combines one **rendering mode** (layout structure) with one **interaction mode** (navigation behavior). These are orthogonal — choose independently.
+A rendering is a set of separate choices: one **layout** (rendering mode), one **medium** (what the page is for: web page, slide, document figure, print, share image), one **colour**, one **font**, and, on a web page, one **interaction mode**. Change one without touching the others.
 
 ### Rendering Modes
 
 | Mode | Structure | Choose when |
 |------|-----------|-------------|
 | **User journey map** (`journey-map`) | Table: milestones as columns, dimensions of the experience as rows | **Default.** The whole journey on one page, at milestone level; every step is one click away |
-| **Card grid** | Vertical card stack grouped by milestone | Every step in full, one after another; reading on a phone; or the user asks for cards |
-| **Timeline** | Horizontal axis, steps as nodes | The question is about time: how long, in what order, what overlaps |
+| **Card grid** | Vertical card stack grouped by milestone | Every step's full record, folded until opened; reading on a phone; or the user asks for cards |
+| **Storyboard** | One card per step, in the order of the journey: feeling, quote, moment of truth, pain point, opportunity | The audience should move through it scene by scene. The visual cousin of the Storyline |
+| **Classic timeline** (`classic-timeline`) | One axis, one node per step, text above and below in turn, a line where a milestone starts | The question is the order of events |
+| **Folded timeline** (`folded-timeline`) | The same axis, turning back at the edge of the page | Every step on one page, nothing summarised |
+| **Duration timeline** (`duration-timeline`) | One bar per step, as long as the step takes | The question is how long each step takes |
 | **Swimlane** | Horizontal lanes per service layer | The user asks for a service blueprint, or who does what behind the scenes |
 | **Emotion curve** | Valence line chart over steps | Emotional arc is the focus. Also works as overlay on other modes |
-| **Storyboard** | Film-storyboard table: one frame per step (Cut / Frame / Action / Dialogue / Time) | Narrative journey where the audience should move through it frame by frame — the visual cousin of the Storyline. Kickoffs, empathy, presentations |
 | **Flow graph** | Node-link graph of `next` / `branchCondition` / `parallelPath`, laid out by document order | The journey is **not** a line: it forks, loops, or has several endings. The only mode that shows a step with no way out of it |
-| **Time to scale** | One horizontal strip, segments drawn in proportion to real `duration` / `waitTime` (log or true scale) | Waiting dominates the experience and the evenly-spaced Timeline is hiding it. Turns "the black hole" from a phrase into a measurement |
+| **Time to scale** | The whole journey as one strip, each part as wide as it is long | The question is how much of the journey is waiting. Turns "the black hole" from a phrase into a measurement |
 | **Coverage x-ray** | Matrix of steps × schema categories, cells shaded by field count, provenance overlaid | The audience is the map's *authors*. Shows where the map is thick, where it is thin, and what is asserted without evidence |
 
+**Which timeline.** When the user only says "timeline": duration timeline if steps have `duration` or
+`waitTime`, classic timeline if not. Say which one you drew, and name the others in one line. Up to
+0.3 the duration timeline was called `timeline`.
+
+**Storyboard or card grid.** The storyboard runs step by step with everything about the experience
+open. The card grid groups cards by milestone and folds each step's record away.
+
+**Two ways to make them.** Eight layouts are drawn by the script in their template: user journey map,
+storyboard, classic, folded and duration timeline, time to scale, flow graph, coverage x-ray. You copy
+the journey into the data block and nothing else (see "Script-drawn layouts"). Card grid, swimlane and
+emotion curve are composed by hand from their template and the tables under "Data Mapping".
+
 ### Interaction Modes
+
+These apply to web pages only.
 
 | Mode | Behavior | Choose when |
 |------|----------|-------------|
@@ -37,13 +53,17 @@ The Interactive HTML output combines one **rendering mode** (layout structure) w
 |--------------------|:---:|:---:|:---:|:---:|
 | **User journey map** | ✓ | — | — | ✓ |
 | **Card grid**      | ✓ | ✓ | — | ✓ |
-| **Timeline**       | ✓ | ✓ | ✓ | — |
+| **Storyboard**     | ✓ | — | — | — |
+| **Classic timeline** | ✓ | — | — | — |
+| **Folded timeline** | ✓ | — | — | — |
+| **Duration timeline** | ✓ | — | — | — |
 | **Swimlane**       | ✓ | ✓ | ✓ | — |
 | **Emotion curve**  | ✓ | — | — | ✓ |
-| **Storyboard**     | ✓ | ✓ | — | — |
-| **Flow graph**     | ✓ | ✓ | ✓ | — |
+| **Flow graph**     | ✓ | — | — | — |
 | **Time to scale**  | ✓ | — | — | — |
 | **Coverage x-ray** | ✓ | — | — | — |
+
+Script-drawn layouts need no interaction mode: selecting a step opens its full record.
 
 The last three are **analytical** rather than sequential: they answer a question about the
 map instead of walking through it. Offer them alongside a sequential mode, not instead of
@@ -60,6 +80,7 @@ else:                      interaction = zoom-pan
 # Step 2: Rendering mode (from what the user asked)
 rendering = journey-map  # default. Always scroll-driven, whatever the step count:
                          # it summarises by milestone, so 60 steps still fit one table
+                         # (every script-drawn layout is scroll-driven)
 
 # Leave the default only when the user names another layout or asks the question it
 # answers; a filled field is not a reason. Journeys often carry service layers and
@@ -67,11 +88,15 @@ rendering = journey-map  # default. Always scroll-driven, whatever the step coun
 if the user asks for a service blueprint, or who does what behind the scenes:
     rendering = swimlane
 
-if the user asks about time (how long, in what order, what overlaps):
-    rendering = timeline
+if the user asks how long steps take, or says only "timeline" and steps have
+   duration / waitTime:
+    rendering = duration-timeline
 
-if audience should move through the journey frame-by-frame (narrative/empathy,
-   the journey has a strong emotional arc and per-step "scenes"):
+if the user asks in what order things happen, or says only "timeline" and no step
+   has a length:
+    rendering = classic-timeline      # folded-timeline to get every step on one page
+
+if audience should move through the journey scene by scene (narrative/empathy):
     rendering = storyboard   # the visual cousin of the Storyline express format
 
 # Analytical modes — these answer a question ABOUT the map. Offer, don't substitute.
@@ -81,13 +106,17 @@ if the map branches (>1 branchCondition, or any exitPoint besides the last step,
 
 if duration/waitTime are populated AND the waits dwarf the actions
    (or the user says "how much of this is waiting?"):
-    offer time-to-scale     # an evenly-spaced timeline is throwing the time away
+    offer time-to-scale     # one strip: the share of waiting is the picture
 
 if the audience is the map's own authors — "where is this thin?", "what are we
    asserting without evidence?", a review/health pass:
     offer coverage-xray     # steps × categories, with provenance overlaid
 
-# Step 3: Overlays and multi-view
+# Step 3: Medium. web unless the user says where it will be used
+"for my slides / deck"            -> slide      "in the document / report / PRD" -> doc
+"print it / for the wall / A3"    -> print      "to post / share as an image"    -> share
+
+# Step 4: Overlays and multi-view (web only)
 if active_categories include emotional AND rendering != emotion-curve:
     offer emotion-curve as overlay OR as multi-view tab
 
@@ -177,6 +206,8 @@ markers     --marker-critical (momentOfTruth)   --marker-fail (failureMode)
 layers      --layer-customer-bg/-ln  --layer-backstage-bg/-ln  --layer-support-bg/-ln
 actors      --actor-primary  --actor-system  --actor-backstage  --actor-none
 categorical --cat-1 … --cat-5 (+ -soft)  — unordered groups only: milestones, lanes, channels
+time        --time-acting  --time-machine  --time-waiting  — three textures, as `background`,
+            drawn in the element's own text colour
 fixed       --ink-on-fill  --shadow-ink  — pair with data, NOT with the page; never flip these
 ```
 
@@ -225,7 +256,7 @@ the surface colour and writes the matching selector; hand-edit and you own this.
 
 1. **Layer color > emotion color** in Swimlane mode. Show emotion via left-border bar instead.
 2. **Dual encoding**: every color-coded element must also carry a non-color indicator (icon, pattern, or text label).
-3. **Print**: all background colors at 50% opacity. Markers and text labels preserved.
+3. **Print**: the ground is white whatever the colour choice, and tints, markers and labels are kept. A dark colour turns over: its ground becomes the ink, so cyanotype prints as blue lines on white. The token layer does this; do not write print colours in a rendering.
 4. **10–20 color range**: when persona count, channel count, or category count exceeds 8, shift from distinct hues to a lightness-stepped single-hue palette grouped by semantic cluster. Never display 20 equally-weighted distinct hues.
 5. **Brand colors for chrome, semantic colors for data.** Do not repurpose brand red as "negative valence" — brand identity and data encoding must remain independent channels.
 
@@ -236,7 +267,7 @@ the surface colour and writes the matching selector; hand-edit and you own this.
 never the accent, and their line width, caps and joins follow the font. They sit beside a word and
 never replace it.
 
-**In the user journey map** the template places them: one before each touchpoint. The word that comes
+**In a script-drawn layout** the template places them, for example one before each touchpoint. The word that comes
 first in the touchpoint's text decides (at the same place, the longest one); the words each icon
 answers to are in `assets/icons/words.txt`. No matching word means text only. Do not reword a
 touchpoint to get an icon.
@@ -275,13 +306,16 @@ The journey file itself never mentions icons.
 
 ---
 
-## User journey map
+## Script-drawn layouts
 
-The default layout. Template: `assets/templates/rendering/journey-map.html`.
+User journey map, storyboard, classic timeline, folded timeline, duration timeline, time to scale, flow
+graph and coverage x-ray. Templates: `assets/templates/rendering/<name>.html`. They all read the same
+data block, so a journey copied once can be pasted into any of them.
 
 ### Making one
 
-1. Copy the template. Set `<html lang>` and `<title>`.
+1. Copy the template. Set `<html lang>` and `<title>`. For another medium than a web page, add it:
+   `<html lang="en" data-medium="slide">` (see "Mediums").
 2. Replace the JSON in `<script id="journey">` with the journey, **copied field by field**: every
    step, in file order, every field it has, the values as written. Keep the arrows
    (`"next": "→ create-account"`, or a list when `next` has several: `["no match → outcome-a",
@@ -293,17 +327,104 @@ The default layout. Template: `assets/templates/rendering/journey-map.html`.
    `references/i18n/<lang>.md` for the fields used.
 4. `journey.sh theme <file> --init`, plus `--color` / `--font` if asked.
 
-**You do not summarise.** The script in the template decides what each cell shows, by the rules
-below, so the same journey always gives the same map. Do not shorten, merge or reword values in the
+**You do not summarise.** The script in the template decides what is shown, by the rules
+below, so the same journey always gives the same page. Do not shorten, merge or reword values in the
 JSON to make a cell read better; if a cell reads badly, the fix belongs in the journey file (Modify),
 for example a step `title`. Do not edit the script or the CSS. If the user wants the map in another
 language than the file, translate the values (people's and systems' names stay as written) and nothing
 else: field names, step ids and arrows stay as they are.
 
+The part all eight share is kept in `assets/templates/journey-kit.css` and `journey-kit.js`. Each
+template already contains a copy; you never need to open or link these two files.
+
+### Rules they share
+
+- **The moment of truth** is a red dot beside the step's name, or the step's whole bar where the
+  picture is bars. Nothing else is red.
+- **Emotion** is a small round mark: hollow is good, grey is neutral, solid is bad, dotted is not
+  recorded.
+- **How long.** Read from the words of `duration` and `waitTime`. A range counts at its upper end;
+  "several" and "a few" count as 3, a bare plural ("weeks") as 2. `duration` is the whole step and
+  `waitTime` the part of it spent waiting. "Never" or "indefinite" is drawn with an open end. On a
+  step that ends the journey, "two weeks after applying" is a date, not a length. Text with no length
+  in it is shown as written, with "No length recorded". **Never add or change a length to get a bar.**
+- **Acting, machine, waiting** are three textures. A step counts as machine time when everyone in its
+  `persona` has `type: system`.
+- **The main path**, where a layout can draw only one way through: from the first step, the way on
+  that passes the most moments of truth, then the longest one, then the one written first. The page
+  says how many steps are on it.
+- A page that leaves something out says so under the picture.
+
+## Mediums
+
+`<html data-medium="…">`. Without it the page is a web page.
+
+| Medium | Size | Shows | Title |
+|---|---|---|---|
+| `web` | the window | every step; selecting one opens its record | the journey's |
+| `slide` | 1280 × 720, 16:9 | milestones | one conclusion |
+| `doc` | 720 wide, as tall as needed | milestones | a caption below, with a figure number |
+| `print` | A3 landscape | every step, every line, white ground | the journey's |
+| `share` | 1200 × 675 | at most a few milestones, largest type | one conclusion |
+
+**The conclusion.** For `slide`, `doc` and `share`, put one sentence in the data block as
+`"conclusion"`: what this picture shows, as a claim the journey supports ("Applicants wait weeks for
+an answer that may never come"), not a topic ("Application journey"). Use a claim the user made if
+there is one. Never put a number in it that the journey does not have. Without a conclusion the
+journey's title is used. For `doc`, `"figure"` is the number as the document writes it ("Figure 3");
+leave it out if you do not know it.
+
+**What fits.**
+
+|                    | web | slide | doc | print | share |
+|--------------------|:---:|:---:|:---:|:---:|:---:|
+| **User journey map** | ✓ | ✓ | ✓ | ✓ | ✓ |
+| **Card grid**      | ✓ | storyboard | storyboard | ✓ | storyboard |
+| **Storyboard**     | ✓ | ✓ | ✓ | ✓ | ✓ |
+| **Classic timeline** | ✓ | ✓ | ✓ | ✓ | ✓ |
+| **Folded timeline** | ✓ | ✓ | — | ✓ | — |
+| **Duration timeline** | ✓ | ✓ | ✓ | ✓ | ✓ |
+| **Swimlane**       | ✓ | rows | rows | ✓ | — |
+| **Emotion curve**  | ✓ | rows | rows | rows | rows |
+| **Flow graph**     | ✓ | ✓ | ✓ | ✓ | ✓ |
+| **Time to scale**  | ✓ | ✓ | ✓ | ✓ | ✓ |
+| **Coverage x-ray** | ✓ | — | — | ✓ | — |
+
+- **✓** the layout's own template. For the card grid and the swimlane, `print` means the web page
+  printed from the browser, without `data-medium`.
+- **storyboard** use the storyboard: the same cards, one per milestone.
+- **rows** use the user journey map with `"rows"`: `["touchpoint", "backstage", "systems"]` for a
+  swimlane, `["emotion"]` for the curve.
+- **—** too much for that size. Say so and offer the user journey map instead. A script-drawn
+  template asked for a medium it does not have shows itself as a web page, with a note.
+
+**How a small page is cut down.** By rule, not by you. One column, card or node per milestone, quoting
+the step that speaks for it (see "Which step speaks for a milestone"). When there are more milestones
+than fit, those with a moment of truth stay, then those with the lowest emotion, in the order of the
+journey, and the page says how many are missing. The duration timeline keeps the longest steps. The flow
+graph draws the main path and lists where people leave it. If the text is still too tall, the last row
+goes first, then the picture is drawn a little smaller.
+
+**Getting the file out.** All five are HTML pages.
+
+- `print`, or any web page: print from the browser. The page is A3 landscape and "Background
+  graphics" may stay off.
+- `slide`, `share` and `doc` as a picture: take a screenshot of the page area if you have a browser,
+  otherwise tell the user to. "Save as PDF" also gives a page of exactly that size.
+
+---
+
+## User journey map
+
+The default layout. Template: `assets/templates/rendering/journey-map.html`.
+
 ### What it shows
 
 These are the rules the script follows. Use them to explain a map, and to fill the cells by hand
 only where a script cannot run (a table in a Markdown document or an email).
+
+On paper (`print`) no cell is cut, and two rows are added at the end: Numbers, and Evidence, which lists
+each source with the fields that name it.
 
 **Columns.** One per milestone, in file order. A journey with a single milestone uses its steps as
 columns instead, with the milestone's title above them; nothing needs summarising then, and the first
@@ -367,7 +488,8 @@ recovery. A step without a value gets a `?` and a dotted line across it. **Never
 
 ## Data Mapping
 
-How journey schema fields map to visual elements in the other layouts.
+How journey schema fields map to visual elements in the layouts composed by hand: card grid, swimlane
+and emotion curve.
 
 **Field labels.** Wherever a field's name is shown (card sections, lane headers, legends,
 tooltips), use the **Label** column of the language pack for the user's language,
@@ -417,15 +539,6 @@ Divider lines between lanes:
 - **Line of Visibility** — between Frontstage and Backstage
 - **Line of Internal Interaction** — between Backstage and Support
 
-### Timeline Node Mapping
-
-| Schema field | Visual |
-|--------------|--------|
-| Step sequence | X-axis position |
-| `duration` | Node width (proportional) or label |
-| `emotionValence` | Node color |
-| Milestone boundaries | Background band color segments |
-
 ### Emotion Curve Mapping
 
 | Schema field | Visual |
@@ -434,28 +547,6 @@ Divider lines between lanes:
 | `emotionValence` | Y-axis value (-2 to +2) |
 | `emotion` (text) | Tooltip on hover |
 | Milestone boundaries | Vertical divider lines with labels |
-
-### Storyboard Mapping
-
-One row ("cut") per step, in a Cut / Frame / Action / Dialogue / Time table.
-
-| Schema field | Visual |
-|--------------|--------|
-| Step index / `id` | Cut number |
-| `emotionValence` (or inferred from `emotion`) | Frame background wash (diverging valence palette) |
-| `description` / `touchpoint` / setting | Scene caption inside the frame (the "shot") + a stock line-art glyph chosen from `channel`/`doing`/`emotion` |
-| `persona` | Initial chips, top-right of the frame |
-| `momentOfTruth` | ★ marker (red) in the frame |
-| `failureMode` present | ⚠ marker (ink) in the frame |
-| `description` + `doing` | Action column |
-| `thinking` | Dialogue (the character's line) |
-| `painPoint` / `failureMode` / `opportunity` | Notes under the dialogue |
-| `emotion` | Emotion label |
-| `duration` / `waitTime` | Time column |
-| Milestone | Dark band separating cut groups |
-
-The "Frame" is a stylized scene, not a real illustration — emotion wash + glyph +
-caption + persona + markers. Template: `assets/templates/rendering/storyboard.html`.
 
 ---
 

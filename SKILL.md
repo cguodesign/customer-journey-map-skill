@@ -78,8 +78,8 @@ dumping a menu. Bias what you surface to the project phase:
   interactive map (to explore)."
 - **Building Interactive HTML** — after stating your rendering/interaction pick, name the
   options the user can't see: "I can also theme it to your brand, add a dark version, or
-  switch the view — swimlane (backstage), timeline (the wait), emotion curve (the arc), or a
-  storyboard (frame-by-frame, like a film)."
+  switch the view — swimlane (backstage), duration timeline (the wait), emotion curve (the arc), or a
+  storyboard (scene by scene) — and make it a slide, a figure for a document, an A3 print or a share image."
 - **Actively changing (development)** — invite updates plainly ("tell me what changed"), stay
   quiet otherwise, lean on the diff.
 - **Mature / stable map** — proactively offer Review: "want me to check the whole map for soft
@@ -208,14 +208,14 @@ For field vocabulary, format syntax, and HTML rendering:
 
 - **`references/journey.schema.md`** — Complete field definitions (13 categories, ~100 fields), composite/atomic rules, namespace conventions, provenance system details.
 - **`references/journey.format.md`** — Canonical markdown format: preamble structure, milestone/step syntax, provenance notation, cross-references, complete example.
-- **`references/html-rendering-guide.md`** — Interactive HTML rendering: combination matrix, selection logic, color system, data-to-visual mapping.
+- **`references/html-rendering-guide.md`** — Interactive HTML rendering: layouts, mediums, selection logic, color system, data-to-visual mapping.
 - **`assets/theme/`** — `journey-tokens.css` (the three-tier colour system every rendering
   inlines) + `presets/` (paper, blueprint, contrast, graphite, midnight, cyanotype) + `fonts/` (sans, serif,
   rounded, condensed). Installed and re-seeded with
   `journey.sh theme`; renderings themselves carry no literal colours.
 - **`assets/icons/`** — the shipped icons (Lucide), the words each one answers to, and their licence. Installed by `journey.sh theme --init`.
-- **`assets/templates/rendering/`** — the layouts: journey-map (the default; fill in its data block, it summarises by itself), card-grid, timeline, swimlane, emotion-curve, storyboard, flow-graph, time-to-scale, coverage-xray.
+- **`assets/templates/rendering/`** — the layouts: journey-map (the default), storyboard, classic-timeline, folded-timeline, duration-timeline, time-to-scale, flow-graph and coverage-xray draw themselves from a data block you fill in, as a web page, slide, document figure, A3 print or share image; card-grid, swimlane and emotion-curve are composed by hand.
 - **`assets/templates/interaction/`** — 4 interaction modes (scroll-driven, focus+context, zoom-pan, multi-view). JS behavior patterns.
-- **`assets/templates/wireframes/`** — wireframes per valid combination. Minimal layout sketches with integration comments.
+- **`assets/templates/wireframes/`** — wireframes for the hand-composed layouts. Minimal layout sketches with integration comments.
 
 Consult these when reading or writing journey files. Do not memorize field lists — reference the schema document when suggesting fields.

@@ -103,10 +103,14 @@ output; you just ask. All nine are live — open each one from
 | ![The journey drawn to true time scale](https://raw.githubusercontent.com/cguodesign/customer-journey-map-skill/gh-pages/img/time-to-scale.png) | *"Draw the time to scale. I want to see how much of this is waiting."* |
 | ![Coverage and provenance matrix](https://raw.githubusercontent.com/cguodesign/customer-journey-map-skill/gh-pages/img/coverage-xray.png) | *"Where is this map thin? What are we asserting without evidence?"* |
 | ![Brand-themed swimlane service blueprint](https://raw.githubusercontent.com/cguodesign/customer-journey-map-skill/gh-pages/img/swimlane-themed.png) | *"Render it as a swimlane, themed to our brand colors."* |
-| ![Film storyboard](https://raw.githubusercontent.com/cguodesign/customer-journey-map-skill/gh-pages/img/storyboard.png) | *"Turn it into a storyboard — frame by frame, like a film."* |
+| ![Storyboard](https://raw.githubusercontent.com/cguodesign/customer-journey-map-skill/gh-pages/img/storyboard.png) | *"Turn it into a storyboard, scene by scene."* |
 
 Plus a dark timeline where the weeks-long wait dwarfs every step, and the whole service
 blueprint on a pannable canvas.
+
+**The same map, made for where it goes.** Say *"make it a slide"*, *"a figure for my document"*,
+*"print it on A3"* or *"an image to share"*. The layout is laid out again for that size, with one
+conclusion as its title, instead of a web page squeezed onto it.
 
 **Your colours, in one line.** Every rendering opens on a neutral palette — white paper,
 near-black ink, greys between, and a single red reserved for the *moment of truth* — and carries two
@@ -206,7 +210,7 @@ references/
   i18n/                           # Language packs (en, fr, ja, zh): field labels and the words people use for each field
 assets/theme/                     # journey-tokens.css (3-tier colour system) + colour presets + fonts; installed by `journey.sh theme`
 assets/icons/                     # Icon set (Lucide, ISC licence) and the words each icon answers to
-assets/templates/                 # Layouts (user journey map by default; cards, timeline, swimlane, emotion curve, storyboard, …) + interaction + wireframe templates
+assets/templates/                 # Layouts (user journey map by default; cards, storyboard, three timelines, swimlane, emotion curve, flow graph, …) + interaction + wireframe templates
 examples/                         # Golden examples
 demos/                            # Journey sources + expression examples (markdown), runnable scripts, guided walkthrough
 ```
