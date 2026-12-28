@@ -24,8 +24,8 @@ A rendering is a set of separate choices: one **layout** (rendering mode), one *
 | **Time to scale** | The whole journey as one strip, each part as wide as it is long | The question is how much of the journey is waiting. Turns "the black hole" from a phrase into a measurement |
 | **Coverage x-ray** | Matrix of steps × schema categories, cells shaded by field count, provenance overlaid | The audience is the map's *authors*. Shows where the map is thick, where it is thin, and what is asserted without evidence |
 
-**Which timeline.** When the user only says "timeline": duration timeline if steps have `duration` or
-`waitTime`, classic timeline if not. Say which one you drew, and name the others in one line. Up to
+**Which timeline.** When the user only says "timeline": duration timeline if at least half the steps have
+a length in `duration` or `waitTime`, classic timeline if not. Say which one you drew, and name the others in one line. Up to
 0.3 the duration timeline was called `timeline`.
 
 **Storyboard or card grid.** The storyboard runs step by step with everything about the experience
@@ -88,12 +88,12 @@ rendering = journey-map  # default. Always scroll-driven, whatever the step coun
 if the user asks for a service blueprint, or who does what behind the scenes:
     rendering = swimlane
 
-if the user asks how long steps take, or says only "timeline" and steps have
-   duration / waitTime:
+if the user asks how long steps take, or says only "timeline" and at least half the
+   steps have a duration or waitTime:
     rendering = duration-timeline
 
-if the user asks in what order things happen, or says only "timeline" and no step
-   has a length:
+if the user asks in what order things happen, or says only "timeline" and most
+   steps have no length:
     rendering = classic-timeline      # folded-timeline to get every step on one page
 
 if audience should move through the journey scene by scene (narrative/empathy):
@@ -113,7 +113,7 @@ if the audience is the map's own authors — "where is this thin?", "what are we
     offer coverage-xray     # steps × categories, with provenance overlaid
 
 # Step 3: Medium. web unless the user says where it will be used
-"for my slides / deck"            -> slide      "in the document / report / PRD" -> doc
+"for my slides / deck"            -> slide      "in the document / report / spec" -> doc
 "print it / for the wall / A3"    -> print      "to post / share as an image"    -> share
 
 # Step 4: Overlays and multi-view (web only)
@@ -180,6 +180,21 @@ journey.sh theme map.html --primary '#6C2BD9' --surface '#fff' --text '#1a1320'
 journey.sh theme map.html --clear                # back to the default colour and font
 journey.sh theme map.html                        # report what it currently carries
 ```
+
+Which colour, when the user describes one instead of naming it:
+
+| Name | Looks like | People say |
+|---|---|---|
+| `default` | white paper, near-black ink | black and white, clean |
+| `paper` | warm off-white | paper, cream, 纸 |
+| `blueprint` | pale blue ground, dark blue ink | light blue, 蓝图 |
+| `contrast` | pure black on white | high contrast, for a projector |
+| `graphite` | soft charcoal ground | dark grey, 石墨 |
+| `midnight` | near-black ground | dark mode, 午夜, 深色 |
+| `cyanotype` | white lines on deep blue | sun print, architect's blue, 晒图 |
+
+A font name picks a family of typefaces already on the reader's computer. There is no option for one
+particular typeface: use the nearest of the four and tell the user.
 
 **The three tiers**
 
@@ -346,7 +361,7 @@ template already contains a copy; you never need to open or link these two files
 - **How long.** Read from the words of `duration` and `waitTime`. A range counts at its upper end;
   "several" and "a few" count as 3, a bare plural ("weeks") as 2. `duration` is the whole step and
   `waitTime` the part of it spent waiting. "Never" or "indefinite" is drawn with an open end. On a
-  step that ends the journey, "two weeks after applying" is a date, not a length. Text with no length
+  step that ends the journey, "two weeks after applying" is a date, not a length. A zero is no length. Text with no length
   in it is shown as written, with "No length recorded". **Never add or change a length to get a bar.**
 - **Acting, machine, waiting** are three textures. A step counts as machine time when everyone in its
   `persona` has `type: system`.
@@ -368,9 +383,10 @@ template already contains a copy; you never need to open or link these two files
 | `share` | 1200 × 675 | at most a few milestones, largest type | one conclusion |
 
 **The conclusion.** For `slide`, `doc` and `share`, put one sentence in the data block as
-`"conclusion"`: what this picture shows, as a claim the journey supports ("Applicants wait weeks for
+`"conclusion"`, 15 words or fewer: what this picture shows, as a claim the journey supports ("Applicants wait weeks for
 an answer that may never come"), not a topic ("Application journey"). Use a claim the user made if
-there is one. Never put a number in it that the journey does not have. Without a conclusion the
+there is one. A number in it must be in the journey or on the
+page itself (the share of waiting that time to scale works out); say "about" for one that is worked out. Without a conclusion the
 journey's title is used. For `doc`, `"figure"` is the number as the document writes it ("Figure 3");
 leave it out if you do not know it.
 
@@ -394,7 +410,7 @@ leave it out if you do not know it.
   printed from the browser, without `data-medium`.
 - **storyboard** use the storyboard: the same cards, one per milestone.
 - **rows** use the user journey map with `"rows"`: `["touchpoint", "backstage", "systems"]` for a
-  swimlane, `["emotion"]` for the curve.
+  swimlane (drop a row that would be empty), `["emotion"]` for the curve.
 - **—** too much for that size. Say so and offer the user journey map instead. A script-drawn
   template asked for a medium it does not have shows itself as a web page, with a note.
 

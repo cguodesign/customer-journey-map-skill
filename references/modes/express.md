@@ -27,7 +27,7 @@ Transform journey understanding into audience-appropriate output.
    - A service blueprint, or who does what behind the scenes → Swimlane
    - How long each step takes → Duration timeline; how much of the whole is waiting → Time to scale
    - In what order things happen → Classic timeline; every step on one page → Folded timeline
-   - Just "a timeline" → Duration timeline if steps have `duration` or `waitTime`, else Classic timeline
+   - Just "a timeline" → Duration timeline if at least half the steps have a `duration` or `waitTime`, else Classic timeline
    - Where the journey forks, loops or ends → Flow graph; where the map is thin → Coverage x-ray
    - Emotional arc is focus → Emotion curve (or as overlay/multi-view tab)
    - Narrative / empathy, scene by scene → Storyboard (one card per step, in order; the visual cousin of the Storyline)
@@ -68,7 +68,8 @@ Transform journey understanding into audience-appropriate output.
    and `/* tokens:end */` and put the seeds in a `:root{}` after it (see the guide's
    specificity note before pinning a dark theme by hand).
 
-4. Render from journey file data. Include only active categories and filled fields. (Express only
+4. Render from journey file data. Include only active categories and filled fields
+   (a script-drawn layout takes every field a step has: its script picks). (Express only
    reads — with local file access, `journey.sh validate <name>` first if you're unsure the file is
    well-formed; rendering itself stays model-side, there is no `render` command.)
 5. Show provenance in output:
