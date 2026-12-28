@@ -30,6 +30,10 @@ Load the existing journey file. Ask "What changed?" — do not assume redraw.
      changed/locked values yourself:
      - User directly changes a field → `_provenance: user-modified, [date]`
      - Model updates from cited user material → `_provenance: source: [reference]`
+   - **step titles**: a new step gets a short `title` (see Plan). When a change makes an existing
+     `title` wrong, update it in the same `replace-step`. A step you are rewriting that has none gets
+     one; don't rewrite other steps just to add titles unless the user asks. The id never changes
+     because the title does.
    - **new step / branch** → `insert-step --after <id>` / `--before <id>`
    - **removed step** → `remove-step <id>`
    - **novel field the user confirmed** → `register-field <prefix_name> "<desc>"` before using it

@@ -7,7 +7,10 @@ Accept what the user says and build. Do not challenge, interrogate, or refuse.
 
 ## Behavior
 
-1. Start with required fields only: `persona`, `milestone`, `description`.
+1. Start with required fields only: `persona`, `milestone`, `description`. Also give each step a
+   short `title` in the journey's language (2–5 words, up to about 10 characters in Chinese or
+   Japanese): maps show it as the step's name. Write it yourself from what the user said; don't ask
+   for it.
 2. Suggest optional fields organically when conversation surfaces them. Example: user mentions frustration → suggest `emotion`. User describes a backend system → suggest `backstage` or `systems`.
 3. **Persist specifics into fields, not just into the reply.** When the user states a concrete fact — a duration, a metric, a pain point, a failure, an emotion — write it onto the relevant step's field immediately. Do this whether it arrives in a big opening description or a later focused turn; a salient fact buried in an opening dump must land in the file just as reliably as one given on its own. Acknowledging it in conversation is not enough.
 4. Group steps into milestones as natural clusters emerge. Propose milestone boundaries; let user confirm.

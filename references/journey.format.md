@@ -118,10 +118,30 @@ Steps are `### ` level headings, nested under their parent milestone.
 
 - Heading format: `### Step: <id>`
 - `id` is kebab-case, unique within the file
-- Required fields appear first: `persona`, `description`
+- `title` is optional and goes first when present
+- Required fields come next: `persona`, `description`
 - Optional fields follow after a blank line separator
 - Fields are bullet list items (`- fieldName: value`)
 - Nested/complex values use indented sub-bullets
+
+### Step title (optional)
+
+```markdown
+### Step: leave-room
+
+- title: Leaving early
+- persona: [Lin]
+- description: The meeting ends 40 minutes early; the room sits empty and nobody else can book it
+```
+
+- One line, a few words, in the journey's own language. It names the step; `description` still says
+  what happens.
+- **For display only.** Maps and other expressions show it as the step's name. Links (`→`), the
+  changelog and every `journey.sh` command use the id, so changing a title is an ordinary
+  `replace-step` and breaks nothing. Two steps may have the same title.
+- The value is plain text: a `→` in it is not a link.
+- A step without one is fine, and an empty value counts as none. Files that use it need no newer
+  format version: every version of the skill reads it.
 
 ---
 
@@ -432,6 +452,6 @@ When writing a journey file:
 1. Always write preamble first.
 2. Order milestones by journey sequence.
 3. Order steps within milestones by happy-path sequence; alternative/failure steps after the step they branch from.
-4. Write required fields first, then optional fields after a blank line.
+4. Write the step `title` first if there is one, then required fields, then optional fields after a blank line.
 5. Only write provenance markers for non-default states.
 6. Register any new custom fields in the preamble's `custom-fields` block.
