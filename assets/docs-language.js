@@ -13,6 +13,7 @@
   [/^查看 (.+) 的原始字段$/,m=>`View raw fields for ${T(m[1])}`],
   [/^查看 (.+)$/,m=>`View ${T(m[1])}`],
   [/^(\d+) 个步骤 · 共 (\d+) 个源步骤$/,m=>`${m[1]} steps · ${m[2]} source steps in total`],
+  [/^(\d+) \/ (\d+) 字段$/,m=>`${m[1]} / ${m[2]} fields`],
   [/^(\d+) 个步骤$/,m=>`${m[1]} steps`],
   [/^阶段总览 · (\d+) 个步骤$/,m=>`Stage overview · ${m[1]} steps`],
   [/^当前结局：(.+)$/,m=>`Current ending: ${T(m[1])}`],
