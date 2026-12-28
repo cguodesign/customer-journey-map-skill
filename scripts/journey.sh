@@ -917,7 +917,9 @@ cmd_verify_log() {
   out="$(_log_graph "$log" verify "$rev")"
   printf '%s\n' "$out" | grep -v '^INFO' || true
   info="$(printf '%s\n' "$out" | grep '^INFO' | tail -1)"
-  if printf '%s\n' "$out" | grep -q '^ERROR'; then
+  # count, not grep -q: that stops at the first match, and under pipefail the printf it cuts off
+  # would make a long list of errors look like none
+  if [ "$(printf '%s\n' "$out" | grep -c '^ERROR')" -gt 0 ]; then
     printf 'FAILED: %s.log has %s error(s)\n' "$name" "$(printf '%s\n' "$out" | grep -c '^ERROR')"
     return 1
   fi
