@@ -109,8 +109,8 @@ Plus a dark timeline where the weeks-long wait dwarfs every step, and the whole 
 blueprint on a pannable canvas.
 
 **Your colours, in one line.** Every rendering opens on a neutral palette — white paper,
-near-black ink, greys between, and a single red reserved for the *moment of truth* — and carries a
-**Light · Dark · Paper · Brand** switch, so you can see the palette re-derive before you commit to
+near-black ink, greys between, and a single red reserved for the *moment of truth* — and carries two
+menus, **Color** and **Font**, so you can try every shipped one before you commit to
 anything. Renderings contain no literal colours — only token names — so re-theming isn't a rewrite
 either:
 

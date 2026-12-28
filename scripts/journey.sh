@@ -1650,6 +1650,39 @@ _theme_names() {
   ls "$THEME_DIR/$1" 2>/dev/null | sed -n 's/\.css$//p' | tr '\n' ' ' | sed 's/ $//'
 }
 
+# One seed file as a JS entry:  "paper":{mode:"light",seeds:{"--brand-…":"…"}}
+# Values are CSS as shipped; backslashes and quotes are escaped for the string.
+_theme_seeds_js() {
+  awk -v name="$2" '
+    /mode: *(light|dark)/ && mode=="" { mode = ($0 ~ /mode: *dark/) ? "dark" : "light" }
+    /^[ ]*--brand-[a-z0-9-]*:/ {
+      line=$0; sub(/^ */,"",line); k=line; sub(/:.*/,"",k)
+      v=substr(line,length(k)+2); sub(/;.*/,"",v); gsub(/^ +| +$/,"",v)
+      gsub(/\\/,"\\\\",v); gsub(/"/,"\\\"",v)
+      out=out (out==""?"":",") "\"" k "\":\"" v "\""
+    }
+    END { if (name!="") printf "\"%s\":{mode:\"%s\",seeds:{%s}}", name, (mode==""?"light":mode), out
+          else printf "{%s}", out }' "$1"
+}
+
+# switcher.js with its lists filled in from the preset and font files, and the
+# default palettes read off the token file, so the menus cannot drift from them.
+_theme_switcher() {
+  local n colors="" fonts="" light dark tmp
+  for n in $(_theme_names presets); do colors="$colors${colors:+,}$(_theme_seeds_js "$THEME_DIR/presets/$n.css" "$n")"; done
+  for n in $(_theme_names fonts);   do fonts="$fonts${fonts:+,}$(_theme_seeds_js "$THEME_DIR/fonts/$n.css" "$n")"; done
+  tmp="$(mktemp)"
+  sed -n '/^:root{/,/^}/p; /^}/q' "$THEME_DIR/journey-tokens.css" | grep -v -- '--brand-\(font\|radius\|icon\)' > "$tmp"
+  light="$(_theme_seeds_js "$tmp" "")"
+  sed -n '/^:root\[data-theme="dark"\]{/,/^}/p' "$THEME_DIR/journey-tokens.css" > "$tmp"
+  dark="$(_theme_seeds_js "$tmp" "")"
+  rm -f "$tmp"
+  C="$colors" F="$fonts" D="light:$light,dark:$dark" awk '
+    function fill(mark, val,   i) { i=index($0,mark); if (i) $0=substr($0,1,i-1) val substr($0,i+length(mark)) }
+    { fill("/*colors*/",ENVIRON["C"]); fill("/*fonts*/",ENVIRON["F"]); fill("/*defaults*/",ENVIRON["D"]); print }
+  ' "$THEME_DIR/switcher.js"
+}
+
 cmd_theme() {
   local file="" preset="" font="" mode="" clear=0 init=0 show=1 no_switcher=0
   local primary="" surface="" text="" on_primary="" secondary="" positive="" negative=""
@@ -1731,7 +1764,7 @@ cmd_theme() {
       fi
       _theme_write_region "$file" "$_SW_BEGIN" "$_SW_END" \
         "<script>
-$(cat "$THEME_DIR/switcher.js")
+$(_theme_switcher)
 </script>" || die "theme: could not write the switcher region in $file"
     fi
   fi
@@ -1771,7 +1804,8 @@ $(sed 's/^--/  --/' "$ff")
   # left to pin, and keeps whatever palette the file already carries.
   if [ -z "$colour_flags" ] && { [ "$init" -eq 1 ] || [ -n "$font" ]; }; then
     [ -z "$mode" ] || _theme_pin_mode "$file" "$mode"
-    printf 'journey.sh: %s → %s palette, mode %s\n' "$file" "$(_theme_color_of "$file")" "$(_theme_get_attr "$file" data-theme | sed 's/^$/auto/')"
+    mode="$(_theme_get_attr "$file" data-theme)"
+    printf 'journey.sh: %s → %s palette, mode %s\n' "$file" "$(_theme_color_of "$file")" "${mode:-auto}"
     return 0
   fi
 

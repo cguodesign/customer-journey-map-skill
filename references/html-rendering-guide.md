@@ -127,10 +127,12 @@ survive being emailed, so it cannot link a stylesheet). Marked regions carry it:
 /* font:begin */     this artifact's own font seeds, if a font was chosen   /* font:end */
 ```
 
-One more region, `<!-- switcher:begin -->`, carries the in-page theme control that ships with
-the tokens: **Light · Dark · Paper · Brand**. A rendering opens light, on the neutral default
-palette, and the reader re-seeds it live — the control writes Tier-1 values as inline properties on `<html>`, which beats every
-stylesheet rule and so sidesteps the specificity trap below entirely. Pass `--no-switcher`
+One more region, `<!-- switcher:begin -->`, carries two small menus that ship with the
+tokens, **Color** and **Font**. They list exactly the shipped presets and fonts: the command
+fills them in from `assets/theme/`. A rendering opens in the colour and font it was given
+(default: light, sans), and the reader can try the others live — the menus write Tier-1 values as
+inline properties on `<html>`, which beats every stylesheet rule and so sidesteps the
+specificity trap below entirely. Pass `--no-switcher`
 only for artifacts that must carry no chrome.
 
 Never write these regions by hand. `journey.sh theme <file>` owns them:

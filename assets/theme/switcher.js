@@ -1,86 +1,99 @@
 /* ==========================================================================
-   switcher.js — the theme control every rendering carries.
+   switcher.js — the colour and font control every rendering carries.
 
-   A rendering ships light, on the neutral default palette. What it does NOT
-   ship is a fixed identity: dark, paper and brand are one click away, because that is the honest demonstration
-   of a token layer — the reader re-seeds Tier 1 and watches the whole palette
-   re-derive, rather than being shown four files that someone styled four times.
+   Colour and font are two separate choices, so there are two menus. The lists
+   are not written here: `journey.sh theme` fills COLORS and FONTS below from
+   assets/theme/presets/ and assets/theme/fonts/ when it installs this file, so
+   the menus always offer exactly what the skill ships.
 
-   Mechanism: presets are written as INLINE custom properties on <html>. Element
+   Mechanism: a choice is written as INLINE custom properties on <html>. Element
    style beats every stylesheet rule, so this sidesteps the specificity fight
    between a :root override and the token file's dark blocks entirely (see
    journey-tokens.css § OVERRIDING TIER 1). data-theme still selects which of
-   the shipped palettes derives underneath.
+   the shipped palettes derives underneath. Going back to the file's own colour
+   or font only removes the inline properties.
    ========================================================================== */
 (function () {
   var root = document.documentElement;
+  var COLORS = {/*colors*/};
+  var FONTS = {/*fonts*/};
+  var DEFAULTS = {/*defaults*/};
 
-  var PRESETS = {
-    light: { theme: "light", seeds: null, label: "Light" },
-    dark:  { theme: "dark",  seeds: null, label: "Dark" },
-    paper: { theme: "light", label: "Paper", seeds: {
-      "--brand-surface":  "oklch(96.5% 0.011 85)",
-      "--brand-text":     "oklch(19% 0.006 80)",
-      "--brand-primary":  "oklch(58% 0.098 62)",
-      "--brand-negative": "oklch(50% 0.155 28)"
-    }},
-    brand: { theme: "dark", label: "Brand", seeds: {
-      "--brand-primary":    "#A97BF0",
-      "--brand-surface":    "#14101c",
-      "--brand-text":       "#ece8f5",
-      "--brand-on-primary": "#14101c"
-    }}
+  var zh = /^zh/i.test(root.lang || "");
+  var NAMES = zh ? {
+    color: "配色", font: "字体", light: "默认", dark: "默认（深色）", custom: "自定义",
+    paper: "纸白", blueprint: "蓝图", contrast: "高对比", graphite: "石墨", midnight: "午夜", cyanotype: "晒图",
+    sans: "黑体", serif: "衬线", rounded: "圆体", condensed: "窄体"
+  } : { color: "Color", font: "Font", light: "Default", dark: "Default (dark)", custom: "Custom", contrast: "High contrast" };
+  function label(k) { return NAMES[k] || k.charAt(0).toUpperCase() + k.slice(1).replace(/-/g, " "); }
+
+  /* What the file itself was given: a named colour, custom seeds, or nothing. */
+  var own = {
+    color: root.getAttribute("data-color") || (root.getAttribute("data-theme") === "dark" ? "dark" : "light"),
+    font: root.getAttribute("data-font") || "sans",
+    theme: root.getAttribute("data-theme") || "light"
   };
-  var SEED_KEYS = ["--brand-surface","--brand-text","--brand-primary","--brand-negative",
-                   "--brand-secondary","--brand-positive","--brand-on-primary","--brand-attention"];
+  function colors(mode) { return Object.keys(COLORS).filter(function (k) { return COLORS[k].mode === mode; }); }
+  var menus = {
+    color: ["light"].concat(colors("light"), "dark", colors("dark")),
+    font: Object.keys(FONTS).sort(function (a, b) { return (b === "sans") - (a === "sans"); })
+  };
+  if (menus.color.indexOf(own.color) < 0) menus.color.unshift(own.color);
+  if (!menus.font.length) menus.font = [own.font];
 
-  function apply(name) {
-    var p = PRESETS[name] || PRESETS.light;
-    SEED_KEYS.forEach(function (k) { root.style.removeProperty(k); });
-    if (p.seeds) Object.keys(p.seeds).forEach(function (k) { root.style.setProperty(k, p.seeds[k]); });
-    root.setAttribute("data-theme", p.theme);
-    root.setAttribute("data-preset", name);
-    try { sessionStorage.setItem("journey-theme", name); } catch (e) {}
-    [].forEach.call(box.querySelectorAll("button"), function (b) {
-      b.setAttribute("aria-pressed", String(b.dataset.preset === name));
-    });
+  function put(all, seeds) {
+    all.forEach(function (set) { Object.keys(set).forEach(function (k) { root.style.removeProperty(k); }); });
+    Object.keys(seeds || {}).forEach(function (k) { root.style.setProperty(k, seeds[k]); });
+  }
+  function seedsOf(sets) { return Object.keys(sets).map(function (n) { return sets[n].seeds; }); }
+  var apply = {
+    color: function (name) {
+      var c = COLORS[name];
+      put(seedsOf(COLORS).concat(DEFAULTS.light || {}), name === own.color ? null : c ? c.seeds : DEFAULTS[name]);
+      root.setAttribute("data-theme", name === own.color ? own.theme : c ? c.mode : name);
+    },
+    font: function (name) {
+      put(seedsOf(FONTS), name === own.font ? null : (FONTS[name] || {}).seeds);
+      // the file's own font may carry a Japanese stack the chosen one does not have
+      if (name !== own.font && !root.style.getPropertyValue("--brand-font-ja")) root.style.setProperty("--brand-font-ja", "initial");
+    }
+  };
+
+  /* Remembered per page, so a choice made on one map does not repaint the next. */
+  function key(kind) { return "journey-" + kind + ":" + location.pathname; }
+  function pick(kind, name) {
+    apply[kind](name);
+    try { sessionStorage.setItem(key(kind), name); } catch (e) {}
   }
 
   var box = document.createElement("div");
   box.className = "journey-theme-switch";
-  box.setAttribute("role", "group");
-  box.setAttribute("aria-label", "Theme");
   box.innerHTML =
     '<style>' +
-    '.journey-theme-switch{position:fixed;top:14px;right:14px;z-index:9999;display:flex;gap:2px;' +
-      'padding:3px;border:1px solid var(--line);border-radius:999px;background:var(--surface-1);' +
-      'font:500 10px/1 var(--font);letter-spacing:.09em;' +
-      'text-transform:uppercase;box-shadow:0 2px 10px color-mix(in oklab,var(--shadow-ink) 22%,transparent)}' +
-    '.journey-theme-switch button{border:0;background:none;color:var(--ink-muted);cursor:pointer;' +
-      'padding:6px 10px;border-radius:999px;font:inherit;transition:color .12s,background .12s}' +
-    '.journey-theme-switch button:hover{color:var(--ink)}' +
-    '.journey-theme-switch button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent)}' +
-    '.journey-theme-switch button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}' +
+    '.journey-theme-switch{position:absolute;top:12px;right:16px;z-index:50;display:flex;gap:14px;' +
+      'font:400 12px/1.4 var(--font);color:var(--ink-muted)}' +
+    '.journey-theme-switch label{display:flex;align-items:center;gap:6px}' +
+    '.journey-theme-switch select{font:inherit;color:var(--ink);background:var(--bg);' +
+      'border:1px solid var(--line-strong);border-radius:var(--radius-sm);padding:3px 4px}' +
+    '.journey-theme-switch select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}' +
     '@media print{.journey-theme-switch{display:none}}' +
     '</style>' +
-    Object.keys(PRESETS).map(function (k) {
-      return '<button type="button" data-preset="' + k + '" aria-pressed="false">' +
-             PRESETS[k].label + '</button>';
+    ["color", "font"].map(function (kind) {
+      return '<label>' + label(kind) + '<select data-kind="' + kind + '">' + menus[kind].map(function (k) {
+        return '<option value="' + k + '">' + label(k) + '</option>';
+      }).join("") + '</select></label>';
     }).join("");
-
-  box.addEventListener("click", function (e) {
-    var b = e.target.closest("button[data-preset]");
-    if (b) apply(b.dataset.preset);
-  });
+  box.addEventListener("change", function (e) { pick(e.target.getAttribute("data-kind"), e.target.value); });
 
   function mount() {
     document.body.appendChild(box);
-    var saved;
-    try { saved = sessionStorage.getItem("journey-theme"); } catch (e) {}
-    // a file that pins its own mode on <html> (a dark timeline, a paper
-    // storyboard) starts the switch where it already is, not on the default
-    var pinned = root.getAttribute("data-theme") === "dark" ? "dark" : "light";
-    apply(saved && PRESETS[saved] ? saved : (root.getAttribute("data-preset") || pinned));
+    ["color", "font"].forEach(function (kind) {
+      var saved;
+      try { saved = sessionStorage.getItem(key(kind)); } catch (e) {}
+      var name = menus[kind].indexOf(saved) < 0 ? own[kind] : saved;
+      box.querySelector('[data-kind="' + kind + '"]').value = name;
+      apply[kind](name);
+    });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount);
   else mount();
