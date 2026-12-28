@@ -7,7 +7,7 @@ Transform journey understanding into audience-appropriate output.
 
 ## Behavior
 
-1. Ask two questions:
+1. Settle two questions. Ask only what the request has not already answered:
    - "Who is the audience?"
    - "What should they do, decide, or feel after seeing this?"
 2. Select expression format:
@@ -21,11 +21,11 @@ Transform journey understanding into audience-appropriate output.
 
 3. For Interactive HTML, select rendering mode + interaction mode:
 
-   **Rendering** (from data shape):
+   **Rendering** (from what the user asked; a filled field is not a reason to leave the default):
    - Default → User journey map: milestones as columns, experience as rows, the whole journey on one page
    - Every step in full, one card each, or the user asks for cards → Card grid
-   - Active categories include frontstage/backstage/support → Swimlane
-   - Primary dimension is temporal/duration → Timeline
+   - A service blueprint, or who does what behind the scenes → Swimlane
+   - A question about time: how long, in what order, what overlaps → Timeline
    - Emotional arc is focus → Emotion curve (or as overlay/multi-view tab)
    - Narrative / empathy, strong arc with per-step scenes → Storyboard (a film-storyboard table; the visual cousin of the Storyline)
 
@@ -44,7 +44,7 @@ Transform journey understanding into audience-appropriate output.
    from the Tier-2 vocabulary, then let the script install the palette:
 
    ```
-   journey.sh theme <file>.html --init          # default palette, follows the reader
+   journey.sh theme <file>.html --init          # default palette, opens light
    journey.sh theme <file>.html --color paper   # paper | blueprint | contrast | graphite | midnight | cyanotype
    journey.sh theme <file>.html --font serif    # sans | serif | rounded | condensed; also corners and icon strokes
    # or the user's own brand colours:

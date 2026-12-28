@@ -14,8 +14,8 @@ The Interactive HTML output combines one **rendering mode** (layout structure) w
 |------|-----------|-------------|
 | **User journey map** (`journey-map`) | Table: milestones as columns, dimensions of the experience as rows | **Default.** The whole journey on one page, at milestone level; every step is one click away |
 | **Card grid** | Vertical card stack grouped by milestone | Every step in full, one after another; reading on a phone; or the user asks for cards |
-| **Timeline** | Horizontal axis, steps as nodes | Duration/temporal dimension is primary |
-| **Swimlane** | Horizontal lanes per service layer | Active categories include frontstage/backstage/support |
+| **Timeline** | Horizontal axis, steps as nodes | The question is about time: how long, in what order, what overlaps |
+| **Swimlane** | Horizontal lanes per service layer | The user asks for a service blueprint, or who does what behind the scenes |
 | **Emotion curve** | Valence line chart over steps | Emotional arc is the focus. Also works as overlay on other modes |
 | **Storyboard** | Film-storyboard table: one frame per step (Cut / Frame / Action / Dialogue / Time) | Narrative journey where the audience should move through it frame by frame — the visual cousin of the Storyline. Kickoffs, empathy, presentations |
 | **Flow graph** | Node-link graph of `next` / `branchCondition` / `parallelPath`, laid out by document order | The journey is **not** a line: it forks, loops, or has several endings. The only mode that shows a step with no way out of it |
@@ -57,14 +57,17 @@ if step_count <= 15:       interaction = scroll-driven
 elif step_count <= 60:     interaction = focus+context
 else:                      interaction = zoom-pan
 
-# Step 2: Rendering mode (from data shape)
+# Step 2: Rendering mode (from what the user asked)
 rendering = journey-map  # default. Always scroll-driven, whatever the step count:
                          # it summarises by milestone, so 60 steps still fit one table
 
-if active_categories include service-layers (frontstage, backstage, support):
+# Leave the default only when the user names another layout or asks the question it
+# answers; a filled field is not a reason. Journeys often carry service layers and
+# durations, and the journey map has rows for both.
+if the user asks for a service blueprint, or who does what behind the scenes:
     rendering = swimlane
 
-if primary_analysis_dimension == temporal/duration:
+if the user asks about time (how long, in what order, what overlaps):
     rendering = timeline
 
 if audience should move through the journey frame-by-frame (narrative/empathy,
@@ -240,6 +243,8 @@ The default layout. Template: `assets/templates/rendering/journey-map.html`.
    (`"next": "→ create-account"`, or a list when `next` has several: `["no match → outcome-a",
    "match → outcome-b"]`). Nested sub-bullets become an object. `_provenance: source: X` on a field
    goes into that step's `"sources": {"field": "X"}`. A step's `title` goes beside its `id`.
+   Leave out what the block has no place for: other `_provenance` markers, and milestone fields the
+   template does not show.
 3. For a page that is not in English, fill `"labels"` from the **Label** column of
    `references/i18n/<lang>.md` for the fields used.
 4. `journey.sh theme <file> --init`, plus `--color` / `--font` if asked.
@@ -248,7 +253,8 @@ The default layout. Template: `assets/templates/rendering/journey-map.html`.
 below, so the same journey always gives the same map. Do not shorten, merge or reword values in the
 JSON to make a cell read better; if a cell reads badly, the fix belongs in the journey file (Modify),
 for example a step `title`. Do not edit the script or the CSS. If the user wants the map in another
-language than the file, translate the values and nothing else.
+language than the file, translate the values (people's and systems' names stay as written) and nothing
+else: field names, step ids and arrows stay as they are.
 
 ### What it shows
 
