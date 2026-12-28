@@ -45,7 +45,7 @@ _cache_root() {
   printf "%s" "$d"
 }
 
-JOURNEY_SKILL_VERSION="0.3.0"
+JOURNEY_SKILL_VERSION="0.4.0"
 JOURNEY_FORMAT_SUPPORTED="0.3"   # the newest journey format this script writes
 
 die()       { printf 'journey.sh: %s\n' "$*" >&2; exit 1; }   # invalid content / bad argument

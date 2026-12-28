@@ -1,3 +1,19 @@
+# Upgrading
+
+## From 0.3.0 to 0.4.0
+
+Pull the new version (see "Update the skill" below). Journey files, changelogs and exit codes are the
+same as in 0.3, so there is nothing to convert, and people on 0.3 and 0.4 can work on one journey.
+
+- **Interactive maps look different by default.** The default is now the user journey map. Ask for
+  "cards" to get the card grid.
+- **Maps you already made stay as they are.** A rendering is one self-contained file. Running
+  `journey.sh theme <file> --init` on an old one updates its colours and adds the font menu and icons;
+  it does not change the layout. For that, make the map again.
+- **If a script of yours names a template file:** `rendering/timeline.html` is now
+  `rendering/duration-timeline.html`, and `wireframes/timeline-*.html` are gone.
+- `theme --preset <name>` keeps working. The new spelling is `--color <name>`.
+
 # Upgrading from 0.2.x to 0.3.0
 
 0.3.0 makes writes safe when several agents, people or machines change the same journey,
