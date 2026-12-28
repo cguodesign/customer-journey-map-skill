@@ -4,5 +4,5 @@
 --brand-font:        "Avenir Next Condensed","Roboto Condensed","Helvetica Neue Condensed","Arial Narrow","Liberation Sans Narrow",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
 --brand-radius:      0px;
 --brand-icon-stroke: 1.75;
---brand-icon-cap:    butt;
+--brand-icon-cap:    square;
 --brand-icon-join:   miter;
