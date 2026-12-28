@@ -51,6 +51,9 @@ Transform journey understanding into audience-appropriate output.
    journey.sh theme <file>.html --primary '<their colour>' --surface '<theirs>' --text '<theirs>'
    ```
 
+   `--init` also brings a small icon set; the journey map places icons by itself. The user's own go in
+   `.journey/icons/<name>.svg`, then `--init` again (guide, "Icons"). Never paste an SVG in by hand.
+
    If the user mentions a brand colour, a house style, or "make it match our site", that
    is a Tier-1 seed and one command — not a rewrite of the rendering. Without local file
    access, inline `assets/theme/journey-tokens.css` verbatim between `/* tokens:begin */`

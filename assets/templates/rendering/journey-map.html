@@ -296,6 +296,8 @@
   .link:hover,.src:hover{text-decoration:underline;text-underline-offset:3px}
 
   .entries{display:grid;gap:10px}
+  .place{display:flex;gap:8px}
+  .place .journey-icon{margin-top:2px;color:var(--ink-muted)}
   .src{display:block;margin-top:2px;font-size:11.5px;line-height:1.4;color:var(--ink-muted)}
   .ev{color:var(--ink-muted);font-size:11.5px}
   .more{margin-top:8px;font-size:11.5px;color:var(--ink-muted);text-decoration:underline;text-underline-offset:3px}
@@ -555,7 +557,22 @@ var JourneyMap = (function () {
     for (var u of units) if (u[0].test(s)) return u[1] * Math.max.apply(null, (s.match(/\d+(\.\d+)?/g) || ["1"]).map(Number).filter(Boolean).concat(1e-3));
     return 0;
   }
-  return { plan: plan, shorten: shorten, links: links, text: text, span: span };
+  /* The icon for a touchpoint's text, from the words each icon answers to: the word
+     that comes first, at the same place the longest. No word, no icon. */
+  function icon(s, set) {
+    var best = null; s = String(s).toLowerCase();
+    set.forEach(function (i) { i.words.forEach(function (w) {
+      var at = -1;
+      if (/[\u3040-\u30ff\u4e00-\u9fff]/.test(w)) at = s.indexOf(w);
+      else {
+        var m = new RegExp("(^|[^a-z0-9à-ÿ])" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?:s|es)?(?![a-z0-9à-ÿ])").exec(s);
+        if (m) at = m.index + m[1].length;
+      }
+      if (at >= 0 && (!best || at < best.at || (at === best.at && w.length > best.size))) best = { id: i.id, at: at, size: w.length };
+    }); });
+    return best && best.id;
+  }
+  return { plan: plan, icon: icon, shorten: shorten, links: links, text: text, span: span };
 })();
 if (typeof module !== "undefined") module.exports = JourneyMap;
 
@@ -579,6 +596,12 @@ if (typeof document !== "undefined") (function () {
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); }
   function fieldLabel(k) { return labels[k] || (W[k] && k !== "waitTime" ? W[k] : k.replace(/^[a-z]+_/, "").replace(/([A-Z])/g, " $1").toLowerCase().replace(/^./, function (c) { return c.toUpperCase(); })); }
   var DOT = '<span class="mot" role="img" aria-label="' + esc(W.momentOfTruth) + '"></span>';
+  /* Icons: whatever `journey.sh theme --init` put in this file; without them, text only. */
+  var ICONS = [].map.call(document.querySelectorAll("symbol[data-words]"), function (s) { return { id: s.id, words: s.getAttribute("data-words").split("|").filter(Boolean) }; });
+  function place(t, slot) {
+    var id = JourneyMap.icon(t, ICONS);
+    return slot ? '<div class="place">' + (id ? '<svg class="journey-icon" aria-hidden="true"><use href="#' + esc(id) + '"/></svg>' : '<span class="journey-icon"></span>') + '<span>' : "";
+  }
   var byId = {}; map.steps.forEach(function (s) { byId[s.id] = s; });
 
   function reached(s) {
@@ -593,17 +616,19 @@ if (typeof document !== "undefined") (function () {
         (s.mot ? DOT : "") + '</span>' + (why ? '<span class="when">' + esc(why) + '</span>' : "") + '</li>';
     }).join("") + '</ol>';
   }
-  function entry(e, row, alone, hidden) {
+  function entry(e, row, alone, hidden, slot) {
     var t = JourneyMap.shorten(e.text), src = e.step.sources[e.field];
     if (!t) return '<div' + (hidden ? " hidden" : "") + '><button class="link" data-step="' + esc(e.step.id) + '">' + (alone ? "" : e.step.no + " ") + esc(e.step.title) + '</button></div>';
-    return '<div' + (hidden ? " hidden" : "") + '>' + (e.field === "waitTime" ? esc(W.waitTime) : "") + esc(t) +
-      (src ? ' <span class="ev">(' + esc(W.source + src) + ')</span>' : "") +
+    return '<div' + (hidden ? " hidden" : "") + '>' + place(e.text, slot) + (e.field === "waitTime" ? esc(W.waitTime) : "") + esc(t) +
+      (src ? ' <span class="ev">(' + esc(W.source + src) + ')</span>' : "") + (slot ? '</span></div>' : "") +
       (alone ? "" : '<button class="src" data-step="' + esc(e.step.id) + '">' + e.step.no + " " + esc(e.step.title) + '</button>') + '</div>';
   }
   function cellHTML(c, row, col) {
     if (!c.show.length) return '<span class="none" title="' + esc(W.none) + '" aria-label="' + esc(W.none) + '">—</span>';
     var alone = col.steps.length === 1 || row.key === "touchpoint";
-    return '<div class="entries">' + c.show.map(function (e) { return entry(e, row, alone); }).join("") + c.rest.map(function (e) { return entry(e, row, alone, true); }).join("") + '</div>' +
+    // one icon in the cell gives every line in it the same indent
+    var slot = row.key === "touchpoint" && c.show.concat(c.rest).some(function (e) { return JourneyMap.icon(e.text, ICONS); });
+    return '<div class="entries">' + c.show.map(function (e) { return entry(e, row, alone, false, slot); }).join("") + c.rest.map(function (e) { return entry(e, row, alone, true, slot); }).join("") + '</div>' +
       (c.rest.length ? '<button class="more" data-more="' + c.rest.length + '">' + esc(W.more.replace("{n}", c.rest.length)) + '</button>' : "");
   }
 

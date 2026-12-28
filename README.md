@@ -120,6 +120,11 @@ journey.sh theme map.html --color paper      # or: blueprint, contrast, graphite
 journey.sh theme map.html --font serif       # or: sans, rounded, condensed
 ```
 
+Touchpoints get a small icon where one fits. To use your own, put square SVG files in
+`.journey/icons/` (`email.svg` replaces the email icon, `wechat.svg` adds one) and run
+`journey.sh theme map.html --init` again. The script redraws them from their shapes alone, so nothing
+else in the file, such as a script or a link, reaches the page.
+
 Four seed values re-derive the whole palette: lane tints, valence scale, rules, shadows,
 dark mode. Emotion is a lightness ramp (hollow for positive, solid for negative), so a brand
 colour never has to fight a red/green pair. Semantic colours stay put on purpose — a *moment of
@@ -200,6 +205,7 @@ references/
   html-rendering-guide.md         # Interactive HTML: rendering matrix, color, data mapping
   i18n/                           # Language packs (en, fr, ja, zh): field labels and the words people use for each field
 assets/theme/                     # journey-tokens.css (3-tier colour system) + colour presets + fonts; installed by `journey.sh theme`
+assets/icons/                     # Icon set (Lucide, ISC licence) and the words each icon answers to
 assets/templates/                 # Layouts (user journey map by default; cards, timeline, swimlane, emotion curve, storyboard, …) + interaction + wireframe templates
 examples/                         # Golden examples
 demos/                            # Journey sources + expression examples (markdown), runnable scripts, guided walkthrough
@@ -224,4 +230,5 @@ Diamond.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE). The icons in `assets/icons/` are from Lucide, under the ISC and MIT
+licences in [assets/icons/LICENSE](assets/icons/LICENSE).

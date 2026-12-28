@@ -229,6 +229,50 @@ the surface colour and writes the matching selector; hand-edit and you own this.
 4. **10–20 color range**: when persona count, channel count, or category count exceeds 8, shift from distinct hues to a lightness-stepped single-hue palette grouped by semantic cluster. Never display 20 equally-weighted distinct hues.
 5. **Brand colors for chrome, semantic colors for data.** Do not repurpose brand red as "negative valence" — brand identity and data encoding must remain independent channels.
 
+### Icons
+
+`journey.sh theme <file> --init` puts a small icon set into the rendering, right after `<body>`
+(`--no-icons` leaves it out). Nothing is loaded from the network. Icons take the colour of the text,
+never the accent, and their line width, caps and joins follow the font. They sit beside a word and
+never replace it.
+
+**In the user journey map** the template places them: one before each touchpoint. The word that comes
+first in the touchpoint's text decides (at the same place, the longest one); the words each icon
+answers to are in `assets/icons/words.txt`. No matching word means text only. Do not reword a
+touchpoint to get an icon.
+
+**In another layout**, place one by name beside its label:
+
+```
+<svg class="journey-icon" aria-hidden="true"><use href="#icon-email"/></svg>
+```
+
+The slot is a square of 16 px; add `is-20` or `is-24` to the class for the larger sizes. If no name
+fits, leave the slot out. Never draw an icon by hand and never use an emoji in its place.
+
+For touchpoints:
+`email`, `phone`, `message`, `chat`, `app`, `web`, `screen`, `search`, `social`, `notification`,
+`form`, `document`, `payment`, `receipt`, `ticket`, `store`, `person`, `team`, `meeting`,
+`support`, `package`, `delivery`, `car`, `transit`, `flight`, `place`, `home`, `office`, `video`,
+`qr-code`, `login`, `food`, `health`, `ai`.
+
+For fields:
+`time`, `wait`, `warning`, `idea`, `metric`, `system`.
+
+**The user's own icons** go in `.journey/icons/<name>.svg`. A file with one of the names above
+replaces that icon; any other name adds one, which answers to its own name (`wechat.svg` appears where
+a touchpoint says WeChat; `微信.svg` works too). Run `theme <file> --init` again after adding files.
+The journey file itself never mentions icons.
+
+- An icon needs a **square canvas** and plain outlines. One colour works best: every colour in it
+  becomes the colour of the text.
+- The script never copies the file in. It writes a new drawing from the shapes alone, so scripts,
+  event handlers and links cannot get through. **Never paste a user's SVG into a rendering yourself.**
+- A file it cannot use (not square, a picture or text inside, colours in a `<style>` block) is skipped
+  with a note, and the shipped icon stays. Pass the note on to the user.
+- Line width follows the font only for outline icons on a 24 × 24 canvas. Others keep their own; solid
+  icons have no line to change.
+
 ---
 
 ## User journey map
@@ -274,7 +318,7 @@ Behind the scenes, until there are seven. No row appears for data nobody recorde
 | Steps (core) | the step's `title`; without one, its id as words, or for Chinese and Japanese the first clause of `description` | every step |
 | Moment of truth (core) | `momentOfTruth` | every one, never cut |
 | Thoughts (core) | `thinking` | 1 |
-| Touchpoints (core) | `touchpoint`, else `channel`; each once, in journey order | 4 |
+| Touchpoints (core) | `touchpoint`, else `channel`; each once, in journey order; with an icon where a word matches | 4 |
 | Emotion (core) | `emotionValence` as a curve, with the words of `emotion` below it | 1 |
 | Time | the longer of `waitTime` and `duration` for each step; longest first | 2 |
 | Numbers | `dropoffRate`, else `conversionRate`, `metric`, `kpi` | 2 |
@@ -342,7 +386,7 @@ Field values are shown as written.
 | `momentOfTruth` | Red dot marker |
 | `failureMode` | Ink dot marker (`--marker-fail`), with a label |
 | `persona` | Avatar initial pill |
-| `duration` | Clock icon + text |
+| `duration` | `time` icon + text |
 | `channel` | Small pill tag |
 
 ### Card Expanded State (additional)
@@ -357,7 +401,7 @@ Field values are shown as written.
 | `failureMode` (detail) | Risk section with description |
 | `next` | Solid flow arrow to target step |
 | `recoveryPath` | Dashed flow arrow to recovery step |
-| `_provenance` | 📎 or ✏️ icon on relevant fields, detail on hover |
+| `_provenance` | A short text mark on relevant fields ("source", "edited"), detail on hover |
 
 ### Swimlane Lane Mapping
 

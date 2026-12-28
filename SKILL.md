@@ -151,7 +151,8 @@ hand-editing or hand-maintaining a log:
   or re-seed it to the user's brand (`--color paper|blueprint|contrast|graphite|midnight|cyanotype`, or
   `--primary/--surface/--text …`), and independently set its font
   (`--font sans|serif|rounded|condensed`). Renderings are written with `var(--…)` only; this command
-  owns the palette, including the light/dark specificity rules a hand-edit gets wrong. See
+  owns the palette, including the light/dark specificity rules a hand-edit gets wrong. `--init` also
+  brings the icons, with the user's own from `.journey/icons/` cleaned and put in their place. See
   `references/html-rendering-guide.md`.
 
 **Authorship.** `commit` attributes each change to an author (saved name → git → OS user). If
@@ -212,6 +213,7 @@ For field vocabulary, format syntax, and HTML rendering:
   inlines) + `presets/` (paper, blueprint, contrast, graphite, midnight, cyanotype) + `fonts/` (sans, serif,
   rounded, condensed). Installed and re-seeded with
   `journey.sh theme`; renderings themselves carry no literal colours.
+- **`assets/icons/`** — the shipped icons (Lucide), the words each one answers to, and their licence. Installed by `journey.sh theme --init`.
 - **`assets/templates/rendering/`** — the layouts: journey-map (the default; fill in its data block, it summarises by itself), card-grid, timeline, swimlane, emotion-curve, storyboard, flow-graph, time-to-scale, coverage-xray.
 - **`assets/templates/interaction/`** — 4 interaction modes (scroll-driven, focus+context, zoom-pan, multi-view). JS behavior patterns.
 - **`assets/templates/wireframes/`** — wireframes per valid combination. Minimal layout sketches with integration comments.
