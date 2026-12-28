@@ -1,0 +1,9 @@
+/* rounded — friendly and informal, for workshops and kick-offs. A system with
+   no rounded face falls back to its sans; corners and strokes stay rounded.
+   Corners: large. Icon strokes: thick, round ends. */
+--brand-font:        ui-rounded,"SF Pro Rounded","Nunito","Varela Round","Yuanti SC","YouYuan",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+--brand-font-ja:     ui-rounded,"SF Pro Rounded","Nunito","Varela Round","Hiragino Maru Gothic ProN","BIZ UDPGothic",-apple-system,BlinkMacSystemFont,sans-serif;
+--brand-radius:      12px;
+--brand-icon-stroke: 2.25;
+--brand-icon-cap:    round;
+--brand-icon-join:   round;

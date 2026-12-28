@@ -15,7 +15,8 @@
 /* ============================================================================
    journey-tokens.css — the single source of truth for every journey rendering.
 
-   Tier 1  brand seed      ~10 values. The only thing a user/brand ever changes.
+   Tier 1  brand seed      colour seeds + font seeds, set separately. The only
+                           thing a user/brand ever changes.
    Tier 2  semantic        derived from Tier 1. Renderings consume THESE.
    Tier 3  component       declared locally inside each rendering, from Tier 2.
 
@@ -72,7 +73,13 @@
   --brand-cat-5:      oklch(56% 0.112 340);     /* reddish purple  */
   --brand-font:       "Geist","Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
   --brand-font-mono:  "Geist Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
-  --brand-radius:     6px;
+  /* corners and icon strokes belong to the font choice, not to the colour one:
+     assets/theme/fonts/<name>.css sets the face and these four together. A font
+     file may also set --brand-font-ja, the stack for lang="ja" pages. */
+  --brand-radius:      6px;
+  --brand-icon-stroke: 1.75;                    /* on a 24-unit square          */
+  --brand-icon-cap:    round;
+  --brand-icon-join:   round;
 }
 
 @media (prefers-color-scheme: dark){
@@ -225,10 +232,19 @@
   --sp-1: 4px;  --sp-2: 8px;  --sp-3: 13px; --sp-4: 21px;
   --sp-5: 34px; --sp-6: 55px; --sp-7: 89px;
 
-  --radius: var(--brand-radius);
+  /* corners and icon strokes — both follow the font */
+  --radius:    var(--brand-radius);
+  --radius-sm: calc(var(--brand-radius) * .5);
+  --radius-lg: calc(var(--brand-radius) * 1.6);
+  --icon-stroke: var(--brand-icon-stroke);
+  --icon-cap:    var(--brand-icon-cap);
+  --icon-join:   var(--brand-icon-join);
+
   --dur-fast: 140ms; --dur: 260ms; --dur-slow: 620ms;
   --ease: cubic-bezier(.22,.61,.36,1);          /* ease-out-quart, no bounce */
 }
+
+:root:lang(ja){ --font: var(--brand-font-ja, var(--brand-font)); }
 
 @media (prefers-reduced-motion: reduce){
   :root{ --dur-fast: 0ms; --dur: 0ms; --dur-slow: 0ms; }

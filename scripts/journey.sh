@@ -1525,14 +1525,17 @@ cmd_set_author() {
 THEME_DIR="${JOURNEY_THEME:-$SCRIPT_DIR/../assets/theme}"
 
 # A rendering must be self-contained (one file, works offline, survives being
-# emailed), so the token layer is inlined rather than linked. Two marked regions
-# carry it: tokens = the shipped three-tier system, theme = this artifact's own
-# Tier-1 seeds. Everything between the markers is generated; everything outside
-# is the author's.
+# emailed), so the token layer is inlined rather than linked. Three marked
+# regions carry it: tokens = the shipped three-tier system, theme = this
+# artifact's own colour seeds, font = its font seeds. Colour and font are separate
+# regions so that setting one never touches the other. Everything between the
+# markers is generated; everything outside is the author's.
 _TOK_BEGIN='/* tokens:begin */'
 _TOK_END='/* tokens:end */'
 _THM_BEGIN='/* theme:begin */'
 _THM_END='/* theme:end */'
+_FNT_BEGIN='/* font:begin */'
+_FNT_END='/* font:end */'
 _SW_BEGIN='<!-- switcher:begin -->'
 _SW_END='<!-- switcher:end -->'
 
@@ -1589,15 +1592,27 @@ _theme_scaffold() {
   mv "$tmp" "$file"
 }
 
-# Pin (or clear) data-theme on <html>. This is the half of theming that is pure
-# mechanism, and the half authors get wrong.
-_theme_pin_mode() {
-  local file="$1" mode="$2" tmp
+# Add an empty region right after another region's end marker, once.
+_theme_add_region_after() {
+  local file="$1" after="$2" begin="$3" end="$4" tmp
+  grep -qF "$begin" "$file" && return 0
   tmp="$(mktemp)"
-  awk -v mode="$mode" '
+  awk -v a="$after" -v b="$begin" -v e="$end" '
+    { print }
+    !d && index($0,a) { print b; print e; d=1 }
+    END { if (!d) exit 3 }
+  ' "$file" > "$tmp" || { rm -f "$tmp"; return 3; }
+  mv "$tmp" "$file"
+}
+
+# Set an attribute on <html>, or remove it when the value is empty.
+_theme_set_attr() {
+  local file="$1" attr="$2" value="$3" tmp
+  tmp="$(mktemp)"
+  awk -v attr="$attr" -v value="$value" '
     !done && /^[[:space:]]*<html[ >]/ {
-      sub(/ *data-theme="[a-z]*"/, "")
-      if (mode != "auto") sub(/<html/, "<html data-theme=\"" mode "\"")
+      sub(" *" attr "=\"[a-z0-9-]*\"", "")
+      if (value != "") sub(/<html/, "<html " attr "=\"" value "\"")
       done=1
     }
     { print }
@@ -1605,12 +1620,46 @@ _theme_pin_mode() {
   mv "$tmp" "$file"
 }
 
+# Read an attribute off the document's own <html> tag: the first such line, since
+# the token block's header shows a `<html data-theme="light">` example.
+_theme_get_attr() {
+  grep -m1 '<html' "$1" | sed -n "s/.*$2=\"\([a-z0-9-]*\)\".*/\1/p"
+}
+
+# Pin (or clear) data-theme on <html>. This is the half of theming that is pure
+# mechanism, and the half authors get wrong.
+_theme_pin_mode() {
+  local mode="$2"
+  [ "$mode" != auto ] || mode=""
+  _theme_set_attr "$1" data-theme "$mode"
+}
+
+# Which color the file carries: its data-color; `custom` for seeds without a name
+# (hand-written, or written before data-color existed); otherwise `default`.
+_theme_color_of() {
+  local c
+  c="$(_theme_get_attr "$1" data-color)"
+  if [ -z "$c" ] && awk -v b="$_THM_BEGIN" -v e="$_THM_END" '
+       index($0,b){f=1;next} index($0,e){f=0} f && /--brand-/ {hit=1} END{exit !hit}' "$1"
+  then c=custom; fi
+  printf '%s' "${c:-default}"
+}
+
+# The names in assets/theme/<dir>, space-separated.
+_theme_names() {
+  ls "$THEME_DIR/$1" 2>/dev/null | sed -n 's/\.css$//p' | tr '\n' ' ' | sed 's/ $//'
+}
+
 cmd_theme() {
-  local file="" preset="" mode="" clear=0 init=0 show=1 no_switcher=0
+  local file="" preset="" font="" mode="" clear=0 init=0 show=1 no_switcher=0
   local primary="" surface="" text="" on_primary="" secondary="" positive="" negative=""
   while [ $# -gt 0 ]; do
     case "$1" in
-      --preset)      preset="${2:-}"; shift 2; show=0 ;;
+      --color|--preset)                         # --preset is the 0.3 spelling
+                     [ -n "${2:-}" ] || usage_die "theme: $1 needs a name (default $(_theme_names presets))"
+                     preset="$2"; shift 2; show=0 ;;
+      --font)        [ -n "${2:-}" ] || usage_die "theme: --font needs a name ($(_theme_names fonts))"
+                     font="$2"; shift 2; show=0 ;;
       --primary)     primary="${2:-}"; shift 2; show=0 ;;
       --surface)     surface="${2:-}"; shift 2; show=0 ;;
       --text)        text="${2:-}"; shift 2; show=0 ;;
@@ -1632,19 +1681,26 @@ cmd_theme() {
   local tokens="$THEME_DIR/journey-tokens.css"
   [ -f "$tokens" ] || die "theme: token file missing: $tokens (set JOURNEY_THEME)"
 
+  # refuse a name that does not exist before anything is written
+  local pf="$THEME_DIR/presets/$preset.css" ff="$THEME_DIR/fonts/$font.css"
+  case "$preset" in ''|default) ;; *)
+    [ -f "$pf" ] || die "theme: no such color: $preset (have: default $(_theme_names presets))" ;; esac
+  [ -z "$font" ] || [ -f "$ff" ] || die "theme: no such font: $font (have: $(_theme_names fonts))"
+
   # --- show ---------------------------------------------------------------
   if [ "$show" -eq 1 ]; then
-    local has_tok has_thm seeds pinned
+    local has_tok has_thm seeds pinned color
     has_tok=$(grep -cF "$_TOK_BEGIN" "$file" || true)
     has_thm=$(grep -cF "$_THM_BEGIN" "$file" || true)
-    # first <html> line in the file — the token block's own header shows a
-    # `<html data-theme="light">` example, and that is documentation, not this
-    # document's tag
-    pinned=$(grep -m1 '<html' "$file" | sed -n 's/.*data-theme="\([a-z]*\)".*/\1/p')
+    pinned="$(_theme_get_attr "$file" data-theme)"
+    color="$(_theme_color_of "$file")"
+    font="$(_theme_get_attr "$file" data-font)"
     printf '%s\n' "$file"
     printf '  token layer : %s\n' "$([ "$has_tok" -gt 0 ] && echo present || echo 'MISSING — run --init')"
     printf '  theme       : %s\n' "$([ "$has_thm" -gt 0 ] && echo 'region present' || echo 'no region')"
     printf '  mode        : %s\n' "${pinned:-auto (follows the reader)}"
+    printf '  color       : %s\n' "$color"
+    printf '  font        : %s\n' "${font:-sans}"
     if [ "$has_thm" -gt 0 ]; then
       seeds=$(awk -v b="$_THM_BEGIN" -v e="$_THM_END" 'index($0,b){f=1;next} index($0,e){f=0} f' "$file" \
               | grep -o -- '--brand-[a-z-]*:[^;]*;' || true)
@@ -1659,12 +1715,8 @@ cmd_theme() {
     grep -qF "$_TOK_BEGIN" "$file" || _theme_scaffold "$file" \
       || die "theme: no <style> block found in $file — add one, then re-run"
     # add the theme region directly after the token region, once
-    if ! grep -qF "$_THM_BEGIN" "$file"; then
-      awk -v te="$_TOK_END" -v hb="$_THM_BEGIN" -v he="$_THM_END" '
-        { print }
-        index($0,te) && !d { print hb; print he; d=1 }
-      ' "$file" > "$file.tmp" && mv "$file.tmp" "$file"
-    fi
+    _theme_add_region_after "$file" "$_TOK_END" "$_THM_BEGIN" "$_THM_END" \
+      || die "theme: could not add the theme region in $file"
     _theme_write_region "$file" "$_TOK_BEGIN" "$_TOK_END" "$(cat "$tokens")" \
       || die "theme: could not write the token region in $file"
     printf 'journey.sh: token layer written to %s\n' "$file"
@@ -1684,31 +1736,59 @@ $(cat "$THEME_DIR/switcher.js")
     fi
   fi
 
-  # --init on its own is a complete job: the file now carries the default
-  # palette and follows the reader's theme. Nothing further to apply.
-  if [ "$init" -eq 1 ] && [ "$clear" -eq 0 ] \
-     && [ -z "$preset$primary$secondary$surface$text$on_primary$positive$negative" ]; then
-    [ -n "$mode" ] && _theme_pin_mode "$file" "$mode"
-    printf 'journey.sh: %s → default palette, mode %s\n' "$file" "${mode:-auto}"
-    return 0
-  fi
+  local colour_flags="$preset$primary$secondary$surface$text$on_primary$positive$negative"
 
   # --- clear --------------------------------------------------------------
   if [ "$clear" -eq 1 ]; then
     _theme_write_region "$file" "$_THM_BEGIN" "$_THM_END" "" || die "theme: no theme region in $file"
+    if grep -qF "$_FNT_BEGIN" "$file"; then
+      _theme_write_region "$file" "$_FNT_BEGIN" "$_FNT_END" "" || die "theme: could not clear the font region in $file"
+    fi
     _theme_pin_mode "$file" "${mode:-auto}"
-    printf 'journey.sh: %s → default palette, mode %s\n' "$file" "${mode:-auto}"
+    _theme_set_attr "$file" data-color ""
+    _theme_set_attr "$file" data-font ""
+    printf 'journey.sh: %s → default palette, default font, mode %s\n' "$file" "${mode:-auto}"
     return 0
   fi
 
-  # --- preset -------------------------------------------------------------
-  local body=""
-  if [ -n "$preset" ]; then
-    local pf="$THEME_DIR/presets/$preset.css"
-    [ -f "$pf" ] || die "theme: no such preset: $preset (have: $(ls "$THEME_DIR/presets" 2>/dev/null | sed 's/\.css$//' | tr '\n' ' '))"
+  # --- font ---------------------------------------------------------------
+  # Its own region, after the colour one. The dark blocks set no font seeds, so a
+  # bare :root wins on order and the mode stays none of the font's business.
+  if [ -n "$font" ]; then
+    _theme_add_region_after "$file" "$_THM_END" "$_FNT_BEGIN" "$_FNT_END" \
+      || die "theme: no theme region in $file — run with --init first"
+    _theme_write_region "$file" "$_FNT_BEGIN" "$_FNT_END" "/* Font seeds — face, corners, icon strokes. Written by \`journey.sh theme --font\`. */
+:root{
+$(sed 's/^--/  --/' "$ff")
+}" || die "theme: could not write the font region in $file"
+    _theme_set_attr "$file" data-font "$font"
+    printf 'journey.sh: %s → font %s\n' "$file" "$font"
+    # font alone: the colour side stays exactly as it was
+    [ -n "$colour_flags$mode" ] || return 0
+  fi
+
+  # Nothing said about colour: --init (or --font with --mode) only has the mode
+  # left to pin, and keeps whatever palette the file already carries.
+  if [ -z "$colour_flags" ] && { [ "$init" -eq 1 ] || [ -n "$font" ]; }; then
+    [ -z "$mode" ] || _theme_pin_mode "$file" "$mode"
+    printf 'journey.sh: %s → %s palette, mode %s\n' "$file" "$(_theme_color_of "$file")" "$(_theme_get_attr "$file" data-theme | sed 's/^$/auto/')"
+    return 0
+  fi
+
+  # --- color --------------------------------------------------------------
+  # `default` alone is the shipped palette: no seeds, nothing to pin.
+  if [ "$preset" = default ] && [ "$colour_flags" = default ]; then
+    _theme_write_region "$file" "$_THM_BEGIN" "$_THM_END" "" || die "theme: no theme region in $file"
+    _theme_pin_mode "$file" "${mode:-auto}"
+    _theme_set_attr "$file" data-color ""
+    printf 'journey.sh: %s → default palette, mode %s\n' "$file" "${mode:-auto}"
+    return 0
+  fi
+  local body="" ground="$surface"              # ground: the surface that decides light/dark
+  if [ -n "$preset" ] && [ "$preset" != default ]; then
     body="$(cat "$pf")"
     [ -n "$mode" ] || mode="$(sed -n 's/.*mode: *\([a-z]*\).*/\1/p' "$pf" | head -1)"
-    [ -n "$surface" ] || surface="$(grep -o -- '--brand-surface: *[^;]*' "$pf" | head -1 | sed 's/.*: *//')"
+    [ -n "$ground" ] || ground="$(grep -o -- '--brand-surface: *[^;]*' "$pf" | head -1 | sed 's/.*: *//')"
   fi
 
   # --- explicit seeds -----------------------------------------------------
@@ -1733,9 +1813,9 @@ $(cat "$THEME_DIR/switcher.js")
     if [ -n "$body" ]; then body="$body
 $seedlines"; else body="$seedlines"; fi
   fi
-  [ -n "$body" ] || die "theme: nothing to apply (give --preset, seed flags, or --clear)"
+  [ -n "$body" ] || die "theme: nothing to apply (give --color, --font, seed flags, or --clear)"
 
-  [ -n "$mode" ] || mode="$(_theme_mode_for_surface "${surface:-}")"
+  [ -n "$mode" ] || mode="$(_theme_mode_for_surface "$ground")"
 
   # The selector has to match the mode, and the asymmetry is the whole reason
   # this command exists. Pinning light is enough on its own — the token file's
@@ -1762,6 +1842,9 @@ $(printf '%s' "$body" | sed 's/^  *--/  --/')
   _theme_write_region "$file" "$_THM_BEGIN" "$_THM_END" "$body" \
     || die "theme: no theme region in $file — run with --init first"
   _theme_pin_mode "$file" "$mode"
+  # a preset the user re-seeded is no longer that preset
+  if [ -n "$seedlines" ]; then _theme_set_attr "$file" data-color custom
+  else _theme_set_attr "$file" data-color "$preset"; fi
 
   printf 'journey.sh: %s → %s, mode %s\n' "$file" "${preset:-custom seeds}" "$mode"
   [ "$mode" = auto ] && printf 'journey.sh: note — mode auto means the reader'"'"'s dark preference re-seeds Tier 1 and your override is ignored in dark. Pin --mode light|dark to own the palette.\n' >&2
@@ -1783,7 +1866,7 @@ USAGE
   journey.sh audit    [--journey X] [--since DATE] [--author A] [--target T]
   journey.sh whoami
   journey.sh set-author <name>
-  journey.sh theme    <file.html> [--init | --preset <name> | --clear | seed flags]
+  journey.sh theme    <file.html> [--init | --color <name> | --font <name> | --clear | seed flags]
 
 COMMIT OPS
   insert-step      --after <id> | --before <id>   (block from --block-file or stdin)
@@ -1803,10 +1886,13 @@ EXIT CODES
 
 THEME
   --init                 write/refresh the shipped token layer into the file
-  --preset <name>        paper | midnight | blueprint | contrast
+  --color <name>         default | paper | blueprint | contrast | midnight
+                         (--preset <name> is the older spelling and keeps working)
+  --font <name>          sans | serif | rounded | condensed; also sets corners and icon strokes.
+                         --color and --font are independent: setting one leaves the other alone
   --primary/--surface/--text/--on-primary/--secondary/--positive/--negative <c>
   --mode light|dark|auto pin the artifact's theme (default: read off the surface)
-  --clear                back to the default palette
+  --clear                back to the default palette and font
   --no-switcher          skip the in-page theme control (print-only artifacts)
   (no flags)             report what theme the file currently carries
 

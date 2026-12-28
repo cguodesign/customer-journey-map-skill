@@ -1,0 +1,8 @@
+/* serif — reads like a printed report. Generic `serif` at the end lets the
+   browser pick the Chinese or Japanese face from the page's lang.
+   Corners: square. Icon strokes: thin, flat ends. */
+--brand-font:        "Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Noto Serif",serif;
+--brand-radius:      0px;
+--brand-icon-stroke: 1.25;
+--brand-icon-cap:    butt;
+--brand-icon-join:   miter;

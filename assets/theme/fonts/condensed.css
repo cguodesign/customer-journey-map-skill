@@ -1,0 +1,8 @@
+/* condensed — more words per line, for dense tables and wide maps. Systems ship
+   no condensed Chinese or Japanese face, so those characters use the normal sans.
+   Corners: square. Icon strokes: medium, flat ends. */
+--brand-font:        "Avenir Next Condensed","Roboto Condensed","Helvetica Neue Condensed","Arial Narrow","Liberation Sans Narrow",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+--brand-radius:      0px;
+--brand-icon-stroke: 1.75;
+--brand-icon-cap:    butt;
+--brand-icon-join:   miter;
