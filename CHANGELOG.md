@@ -5,7 +5,7 @@ All notable changes to the journey skill are listed here. Versions follow
 release adds capability, a major release changes a file format in a way that
 older journey files or logs cannot be read.
 
-## [0.3.0] - 2026-12-18
+## [0.3.0] - 2026-12-28
 
 This release changes the changelog format and adds a format version to
 journey files. Before 1.0 a minor release may do that; this one does, and
