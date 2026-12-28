@@ -212,7 +212,7 @@ For field vocabulary, format syntax, and HTML rendering:
   inlines) + `presets/` (paper, blueprint, contrast, graphite, midnight, cyanotype) + `fonts/` (sans, serif,
   rounded, condensed). Installed and re-seeded with
   `journey.sh theme`; renderings themselves carry no literal colours.
-- **`assets/templates/rendering/`** — 5 rendering modes (card-grid, timeline, swimlane, emotion-curve, storyboard). HTML structure + CSS.
+- **`assets/templates/rendering/`** — the layouts: journey-map (the default; fill in its data block, it summarises by itself), card-grid, timeline, swimlane, emotion-curve, storyboard, flow-graph, time-to-scale, coverage-xray.
 - **`assets/templates/interaction/`** — 4 interaction modes (scroll-driven, focus+context, zoom-pan, multi-view). JS behavior patterns.
 - **`assets/templates/wireframes/`** — wireframes per valid combination. Minimal layout sketches with integration comments.
 

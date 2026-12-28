@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>User journey map</title>
+<!--
+  RENDERING: User journey map  (journey-map) — the default layout
+  Milestones are columns, dimensions of the experience are rows.
+  Combine with: scroll-driven, or as the first tab of multi-view.
+
+  HOW TO USE THIS FILE
+  1. Copy it. Set <html lang> and <title>.
+  2. Replace the JSON in <script id="journey"> with the journey, copied field by
+     field from the .md file. Do not summarise, merge, translate or reword there:
+     the script below picks what each cell shows, by the fixed rules in
+     references/html-rendering-guide.md (section "User journey map").
+  3. Run `journey.sh theme <file> --init` (add --color / --font as asked).
+  Leave the CSS and the script as they are.
+-->
+<style>
+/* tokens:begin */
+/* ============================================================================
+   journey-tokens.css — the single source of truth for every journey rendering.
+
+   Tier 1  brand seed      colour seeds + font seeds, set separately. The only
+                           thing a user/brand ever changes.
+   Tier 2  semantic        derived from Tier 1. Renderings consume THESE.
+   Tier 3  component       declared locally inside each rendering, from Tier 2.
+
+   Rule for renderings: zero literal colors. If you type a hex, it belongs here.
+   Themes: base = light. Dark re-derives (never inverts) via prefers-color-scheme
+   and [data-theme], so a manual toggle wins in both directions.
+
+   The shipped seed is deliberately neutral: white paper, near-black ink, a grey
+   scale between them, and ONE hue (attention) for the moment of truth. Emotion
+   valence is a lightness ramp from paper (positive, drawn hollow) to ink
+   (negative, drawn solid), never a red/green pair, so the one hue on the page
+   is always the one thing to look at. Every preset keeps this: it tints the
+   ground and the ink within one hue family, and red stays with the moment of
+   truth. A user's own brand seeds may bring a second hue.
+
+   OVERRIDING TIER 1 (brand themes, paper artifacts): the dark blocks below are
+   selected by :root:not([data-theme="light"]) and :root[data-theme="dark"],
+   both of which out-specify a bare :root. So an artifact that reseeds Tier 1
+   must also pin its theme on the element:
+
+       <html data-theme="light">   ← now the dark blocks cannot match, and a
+                                     later :root{...} override wins on order
+
+   Reseeding at :root without pinning a theme silently does nothing for readers
+   whose system is set to dark. See renderings/food-delivery--swimlane-themed
+   (a brand reseed) and renderings/job-application--storyboard (a paper reseed).
+   ========================================================================= */
+
+/* ── Tier 1 · brand seed ───────────────────────────────────────────────── */
+:root{
+  --brand-primary:    #09090b;                  /* chrome, accent, selection — the
+                                                   focal colour IS the ink       */
+  --brand-secondary:  #52525b;                  /* second categorical tone      */
+  --brand-surface:    #ffffff;                  /* page ground                  */
+  --brand-text:       #09090b;                  /* body ink                     */
+  --brand-positive:   #ffffff;                  /* semantic good = the paper end
+                                                   of the valence ramp (hollow)  */
+  --brand-negative:   #09090b;                  /* semantic bad = the ink end
+                                                   of the valence ramp (solid)   */
+  --brand-machine:    #71717a;                  /* automated / no-human paths   */
+  --brand-on-primary: #ffffff;                  /* text that sits ON the primary */
+  --brand-attention:  #dc2626;                  /* momentOfTruth — the ONE hue.
+                                                   NOT the brand: a marker that
+                                                   repaints itself when the logo
+                                                   changes is not a marker
+                                                   (guide § colour) */
+  /* categorical seed — Okabe-Ito, distinguishable under all three common
+     colour-vision deficiencies. Independent of brand on purpose (see
+     html-rendering-guide § accessibility); override only if the brand's own
+     categorical palette has been checked for the same. No shipped layout uses
+     them: they are for a map whose groups the user asked to colour-code, and
+     then --cat-2 stays out, because it sits too close to the red. */
+  --brand-cat-1:      oklch(56% 0.108 248);     /* blue            */
+  --brand-cat-2:      oklch(62% 0.155 42);      /* vermillion      */
+  --brand-cat-3:      oklch(60% 0.098 168);     /* bluish green    */
+  --brand-cat-4:      oklch(72% 0.145 78);      /* orange          */
+  --brand-cat-5:      oklch(56% 0.112 340);     /* reddish purple  */
+  --brand-font:       "Geist","Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+  --brand-font-mono:  "Geist Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  /* corners and icon strokes belong to the font choice, not to the colour one:
+     assets/theme/fonts/<name>.css sets the face and these four together. A font
+     file may also set --brand-font-ja, the stack for lang="ja" pages. */
+  --brand-radius:      6px;
+  --brand-icon-stroke: 1.75;                    /* on a 24-unit square          */
+  --brand-icon-cap:    round;
+  --brand-icon-join:   round;
+}
+
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --brand-primary:   #fafafa;
+    --brand-secondary: #a1a1aa;
+    --brand-surface:   #09090b;
+    --brand-text:      #fafafa;
+    --brand-positive:  #09090b;
+    --brand-negative:  #fafafa;
+    --brand-machine:   #a1a1aa;
+    --brand-on-primary:#09090b;
+    --brand-attention: #ef4444;
+    --brand-cat-1:     oklch(70% 0.098 248);
+    --brand-cat-2:     oklch(72% 0.140 42);
+    --brand-cat-3:     oklch(70% 0.090 168);
+    --brand-cat-4:     oklch(78% 0.130 78);
+    --brand-cat-5:     oklch(68% 0.102 340);
+  }
+}
+:root[data-theme="dark"]{
+  --brand-primary:   #fafafa;
+  --brand-secondary: #a1a1aa;
+  --brand-surface:   #09090b;
+  --brand-text:      #fafafa;
+  --brand-positive:  #09090b;
+  --brand-negative:  #fafafa;
+  --brand-machine:   #a1a1aa;
+  --brand-on-primary:#09090b;
+  --brand-attention: #ef4444;
+  --brand-cat-1:     oklch(70% 0.098 248);
+  --brand-cat-2:     oklch(72% 0.140 42);
+  --brand-cat-3:     oklch(70% 0.090 168);
+  --brand-cat-4:     oklch(78% 0.130 78);
+  --brand-cat-5:     oklch(68% 0.102 340);
+}
+
+/* ── Tier 2 · semantic ─────────────────────────────────────────────────── */
+:root{
+  /* ground & elevation — dark re-derives by mixing toward ink, not by inverting */
+  --bg:          var(--brand-surface);
+  --surface-1:   color-mix(in oklab, var(--brand-surface) 97%, var(--brand-text));
+  --surface-2:   color-mix(in oklab, var(--brand-surface) 93%, var(--brand-text));
+  --surface-3:   color-mix(in oklab, var(--brand-surface) 88%, var(--brand-text));
+
+  /* ink */
+  --ink:         var(--brand-text);
+  --ink-muted:   color-mix(in oklab, var(--brand-text) 62%, var(--brand-surface));
+  --ink-faint:   color-mix(in oklab, var(--brand-text) 36%, var(--brand-surface));
+  --ink-ghost:   color-mix(in oklab, var(--brand-text) 20%, var(--brand-surface));
+
+  /* rules */
+  --line:        color-mix(in oklab, var(--brand-text) 16%, var(--brand-surface));
+  --line-soft:   color-mix(in oklab, var(--brand-text) 9%,  var(--brand-surface));
+  --line-strong: color-mix(in oklab, var(--brand-text) 34%, var(--brand-surface));
+
+  /* accent */
+  --accent:       var(--brand-primary);
+  --accent-soft:  color-mix(in oklab, var(--brand-primary) 16%, var(--brand-surface));
+  --accent-line:  color-mix(in oklab, var(--brand-primary) 55%, var(--brand-surface));
+  --accent-ink:   color-mix(in oklab, var(--brand-primary) 18%, var(--brand-text));
+  --ink-on-accent: var(--brand-on-primary);
+
+  /* emotion valence — diverging, 5 stops. Deliberately held one step back from
+     full strength: valence is the *field*, markers are annotations laid on top of
+     it, and a marker that reads as just another data point has failed. NEVER the
+     sole encoding either — always pair with position, a numeral, or a glyph
+     (see html-rendering-guide § accessibility). */
+  --valence-n2:  color-mix(in oklab, var(--brand-negative) 82%, var(--surface-2));
+  --valence-n1:  color-mix(in oklab, var(--brand-negative) 52%, var(--surface-2));
+  --valence-0:   var(--ink-ghost);
+  --valence-p1:  color-mix(in oklab, var(--brand-positive) 52%, var(--surface-2));
+  --valence-p2:  color-mix(in oklab, var(--brand-positive) 82%, var(--surface-2));
+
+  /* markers */
+  --marker-critical:    var(--brand-attention);   /* momentOfTruth   */
+  --marker-fail:        var(--brand-negative);    /* failureMode     */
+  --marker-opportunity: color-mix(in oklab, var(--brand-positive) 60%, var(--brand-text)); /* opportunity —
+                                                     darker than the valence fill it
+                                                     shares a seed with, so it reads
+                                                     as a line, not a tint */
+  --marker-machine:     var(--brand-machine);     /* automation      */
+  --marker-pain:        color-mix(in oklab, var(--brand-negative) 62%, var(--brand-primary)); /* painPoint */
+
+  /* Two colours that pair with *data*, not with the page, so they must NOT flip
+     with the theme: text sitting on a saturated fill, and the colour a shadow is
+     cast in. Inverting either is the classic dark-mode bug. */
+  --ink-on-fill: #09090b;
+  --shadow-ink:  #09090b;
+
+  /* actor kinds (categorical — limit to 4, per the guide's 6–8 hue ceiling) */
+  --actor-primary:   var(--brand-primary);
+  --actor-system:    var(--brand-machine);
+  --actor-backstage: var(--brand-secondary);
+  --actor-none:      var(--ink-faint);
+
+  /* categorical — unordered groups: milestones, lanes, channels. Never use
+     these for anything ordered; lightness (the ramp below) encodes magnitude. */
+  --cat-1: var(--brand-cat-1);
+  --cat-2: var(--brand-cat-2);
+  --cat-3: var(--brand-cat-3);
+  --cat-4: var(--brand-cat-4);
+  --cat-5: var(--brand-cat-5);
+  --cat-1-soft: color-mix(in oklab, var(--brand-cat-1) 16%, var(--bg));
+  --cat-2-soft: color-mix(in oklab, var(--brand-cat-2) 16%, var(--bg));
+  --cat-3-soft: color-mix(in oklab, var(--brand-cat-3) 16%, var(--bg));
+  --cat-4-soft: color-mix(in oklab, var(--brand-cat-4) 16%, var(--bg));
+  --cat-5-soft: color-mix(in oklab, var(--brand-cat-5) 16%, var(--bg));
+
+  /* service layers */
+  --layer-customer-bg:  color-mix(in oklab, var(--brand-primary) 9%, var(--bg));
+  --layer-customer-ln:  var(--accent-line);
+  --layer-backstage-bg: var(--surface-2);
+  --layer-backstage-ln: var(--line);
+  --layer-support-bg:   var(--surface-1);
+  --layer-support-ln:   var(--line-soft);
+
+  /* sequential ramp — ordered magnitude (density, duration, count). Single hue,
+     stepped in oklab so equal numeric steps read as equal perceptual steps. */
+  --ramp-0: var(--surface-1);
+  --ramp-1: color-mix(in oklab, var(--brand-primary) 18%, var(--surface-1));
+  --ramp-2: color-mix(in oklab, var(--brand-primary) 36%, var(--surface-1));
+  --ramp-3: color-mix(in oklab, var(--brand-primary) 56%, var(--surface-1));
+  --ramp-4: color-mix(in oklab, var(--brand-primary) 78%, var(--surface-1));
+  --ramp-5: var(--brand-primary);
+
+  /* provenance — the skill's own metadata, so it gets first-class tokens */
+  --prov-model:  var(--ink-ghost);                /* model-authored (default)  */
+  --prov-user:   var(--brand-primary);            /* user-modified             */
+  --prov-source: var(--brand-secondary);          /* source-backed             */
+  --prov-auto:   var(--brand-machine);            /* auto-composite            */
+
+  /* priority */
+  --prio-must:   var(--brand-negative);
+  --prio-should: var(--brand-primary);
+  --prio-nice:   var(--ink-faint);
+
+  /* type — fluid modular scale, ratio 1.2 */
+  --font:      var(--brand-font);
+  --font-mono: var(--brand-font-mono);
+  --step--2: clamp(0.60rem, 0.58rem + 0.10vw, 0.66rem);
+  --step--1: clamp(0.72rem, 0.69rem + 0.14vw, 0.80rem);
+  --step-0:  clamp(0.86rem, 0.82rem + 0.18vw, 0.95rem);
+  --step-1:  clamp(1.03rem, 0.97rem + 0.28vw, 1.19rem);
+  --step-2:  clamp(1.24rem, 1.14rem + 0.48vw, 1.55rem);
+  --step-3:  clamp(1.60rem, 1.40rem + 1.00vw, 2.40rem);
+  --step-4:  clamp(2.10rem, 1.70rem + 2.00vw, 4.00rem);
+
+  /* space — deliberately uneven, so rhythm is possible */
+  --sp-1: 4px;  --sp-2: 8px;  --sp-3: 13px; --sp-4: 21px;
+  --sp-5: 34px; --sp-6: 55px; --sp-7: 89px;
+
+  /* corners and icon strokes — both follow the font */
+  --radius:    var(--brand-radius);
+  --radius-sm: calc(var(--brand-radius) * .5);
+  --radius-lg: calc(var(--brand-radius) * 1.6);
+  --icon-stroke: var(--brand-icon-stroke);
+  --icon-cap:    var(--brand-icon-cap);
+  --icon-join:   var(--brand-icon-join);
+
+  --dur-fast: 140ms; --dur: 260ms; --dur-slow: 620ms;
+  --ease: cubic-bezier(.22,.61,.36,1);          /* ease-out-quart, no bounce */
+}
+
+:root:lang(ja){ --font: var(--brand-font-ja, var(--brand-font)); }
+
+@media (prefers-reduced-motion: reduce){
+  :root{ --dur-fast: 0ms; --dur: 0ms; --dur-slow: 0ms; }
+}
+/* tokens:end */
+
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font:400 13px/1.55 var(--font);background:var(--bg);color:var(--ink);padding:56px 32px 40px}
+  button{font:inherit;color:inherit;background:none;border:0;text-align:inherit;cursor:pointer}
+  button:focus-visible,.scroll:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+  .head{margin-bottom:20px;max-width:900px}
+  .head h1{font-size:22px;line-height:1.3;font-weight:600;letter-spacing:-.01em;text-wrap:balance}
+  .head p{margin-top:6px;color:var(--ink-muted)}
+  .head b{font-weight:600;color:var(--ink)}
+
+  .scroll{overflow-x:auto;border:1px solid var(--line-strong);border-radius:var(--radius)}
+  table{border-collapse:separate;border-spacing:0;table-layout:fixed;width:100%}
+  col.axis{width:112px}
+  th,td{padding:12px 14px;text-align:left;vertical-align:top;font-weight:400;border-top:1px solid var(--line);border-left:1px solid var(--line);overflow-wrap:anywhere}
+  thead th{border-top:0;background:var(--surface-2)}
+  thead th strong{display:block;font-size:15px;line-height:1.35;font-weight:600}
+  thead th span{display:block;margin-top:3px;font-size:12px;line-height:1.45;color:var(--ink-muted)}
+  .axis{position:sticky;left:0;z-index:2;border-left:0;background:var(--surface-1);font-weight:600}
+  thead .axis{background:var(--surface-2)}
+  tbody .axis small{display:block;margin-top:6px;font-size:11px;line-height:1.5;font-weight:400;color:var(--ink-muted)}
+  tr.band th{padding-block:7px;font-size:12px;color:var(--ink-muted);border-bottom:1px solid var(--line)}
+
+  .mot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--marker-critical);flex:none}
+
+  .steps{list-style:none;display:grid;gap:5px}
+  .steps li{display:grid;grid-template-columns:16px 1fr;column-gap:8px}
+  .steps .no{color:var(--ink-muted);font-variant-numeric:tabular-nums;text-align:right}
+  .steps .when{grid-column:2;font-size:11.5px;line-height:1.4;color:var(--ink-muted)}
+  .steps li.alt{margin-left:24px}
+  .steps .mot,thead .mot{margin-left:6px;vertical-align:1px}
+  .link:hover,.src:hover{text-decoration:underline;text-underline-offset:3px}
+
+  .entries{display:grid;gap:10px}
+  .src{display:block;margin-top:2px;font-size:11.5px;line-height:1.4;color:var(--ink-muted)}
+  .ev{color:var(--ink-muted);font-size:11.5px}
+  .more{margin-top:8px;font-size:11.5px;color:var(--ink-muted);text-decoration:underline;text-underline-offset:3px}
+  .none{color:var(--ink-faint)}
+  [hidden]{display:none!important}
+
+  td.curve{padding:0}
+  .curve svg{display:block;width:100%;height:160px}
+  .curve text{font-size:11px;fill:var(--ink-muted);font-variant-numeric:tabular-nums}
+  .curve .grid{stroke:var(--line);stroke-width:1}
+  .curve .zero{stroke:var(--line-strong);stroke-width:1;stroke-dasharray:2 4}
+  .curve .edge{stroke:var(--ink);stroke-width:1.5;fill:none}
+  .curve .edge.alt{stroke-dasharray:5 4;stroke:var(--ink-muted)}
+  .curve .edge.gap{stroke-dasharray:1 5;stroke-linecap:round;stroke:var(--ink-muted)}
+  .curve circle{stroke:var(--ink);stroke-width:1.5;fill:var(--ink)}
+  .curve .pos circle{fill:var(--bg)}
+  .curve .neu circle{fill:var(--valence-0)}
+  .curve .is-mot circle{fill:var(--marker-critical);stroke:var(--marker-critical)}
+  .curve .is-mot text{fill:var(--ink);font-weight:600}
+  .curve g[data-step]{cursor:pointer}
+  tr.words td,tr.words th{border-top:0;padding-top:4px}
+
+  .foot{margin-top:12px;display:flex;flex-wrap:wrap;gap:4px 20px;font-size:12px;color:var(--ink-muted)}
+  .foot .mot{margin-right:6px}
+
+  dialog{margin:0 0 0 auto;height:100dvh;max-height:none;width:min(440px,100vw);border:0;border-left:1px solid var(--line-strong);background:var(--bg);color:var(--ink);padding:24px 26px;overflow:auto}
+  dialog::backdrop{background:color-mix(in oklab,var(--shadow-ink) 35%,transparent)}
+  dialog h2{font-size:18px;line-height:1.35;font-weight:600;padding-right:56px}
+  dialog .lead{margin-top:6px;color:var(--ink-muted)}
+  dialog dl{margin-top:16px}
+  dialog dt{padding-top:10px;border-top:1px solid var(--line);font-size:12px;color:var(--ink-muted)}
+  dialog dd{padding:2px 0 10px;overflow-wrap:anywhere}
+  dialog dd p+p{margin-top:4px}
+  .close{position:absolute;top:22px;right:24px;border:1px solid var(--line-strong);border-radius:var(--radius-sm);padding:3px 9px}
+
+  @media (max-width:760px){body{padding:52px 16px 32px}col.axis{width:84px}th,td{padding:10px}}
+  @media print{@page{size:A3 landscape;margin:12mm}body{padding:0}.scroll{overflow:visible}.axis{position:static}.link,.src{text-decoration:none}tr{break-inside:avoid}}
+</style>
+</head>
+<body>
+
+<!-- The journey, copied from the .md file. Every field goes in as written:
+     - a list stays a list, nested sub-bullets become an object
+     - `_provenance: source: X` on a field goes into "sources": {"field": "X"}
+     - keep the arrows (→ step-id): the script reads the branches from them
+     - leave out what the file does not have; write </ as <\/
+     "labels": for a non-English page, the Label column of references/i18n/<lang>.md
+     for every field used below. "rows": only when the user asks for certain rows. -->
+<script type="application/json" id="journey">
+{
+  "title": "Journey title",
+  "updated": "2026-01-31",
+  "personas": [{"name": "Persona name", "role": "Who they are", "type": "primary"}],
+  "labels": {},
+  "milestones": [
+    {"id": "milestone-a", "title": "Milestone A", "description": "What this group of steps covers", "steps": [
+      {"id": "step-one", "title": "Step one", "fields": {
+        "persona": ["Persona name"], "description": "What happens", "thinking": "\"What they say to themselves\"",
+        "channel": "Web", "emotionValence": 1, "emotion": "Hopeful", "next": "→ step-two"}},
+      {"id": "step-two", "title": "Step two", "fields": {
+        "persona": ["Persona name"], "description": "What happens", "channel": "Email",
+        "emotionValence": -1, "emotion": "Unsure", "painPoint": ["First friction", "Second friction"],
+        "next": ["it works → step-three", "it fails → step-four"]}}
+    ]},
+    {"id": "milestone-b", "title": "Milestone B", "description": "What this group of steps covers", "steps": [
+      {"id": "step-three", "title": "Step three", "fields": {
+        "persona": ["Persona name"], "description": "What happens", "emotionValence": 2, "emotion": "Relieved",
+        "momentOfTruth": "Why this moment decides the journey", "opportunity": "What could be better"},
+        "sources": {"momentOfTruth": "interviews, March"}},
+      {"id": "step-four", "title": "Step four", "fields": {
+        "persona": ["Persona name"], "description": "What happens", "emotionValence": -2, "emotion": "Let down", "exitPoint": true}}
+    ]}
+  ]
+}
+</script>
+
+<main id="map"><noscript>This map is drawn by the script in this file. Open it in a browser with JavaScript on.</noscript></main>
+<dialog id="detail" aria-labelledby="detail-title"></dialog>
+
+<script>
+/* ==========================================================================
+   The rules. `plan` decides everything the map shows, with no drawing in it:
+   the same journey always gives the same map. Written out for people in
+   references/html-rendering-guide.md, section "User journey map".
+   ========================================================================== */
+var JourneyMap = (function () {
+  /* Rows. Core rows appear when any step has data for them. When fewer than
+     ROWS_WANTED do, extra rows join in this order until there are enough. */
+  var ROWS = [
+    { key: "steps", core: true, fields: ["description"], max: 1 },
+    { key: "momentOfTruth", core: true, fields: ["momentOfTruth"], max: Infinity },
+    { key: "thinking", core: true, fields: ["thinking"], max: 1 },
+    { key: "touchpoint", core: true, fields: ["touchpoint", "channel"], max: 4 },
+    { key: "emotion", core: true, fields: ["emotion"], max: 1 },
+    { key: "time", fields: ["waitTime", "duration"], max: 2 },
+    { key: "metric", fields: ["dropoffRate", "conversionRate", "metric", "kpi"], max: 2 },
+    { key: "painPoint", core: true, fields: ["painPoint"], max: 2 },
+    { key: "failureMode", fields: ["failureMode"], max: 2 },
+    { key: "backstage", fields: ["backstage", "backstageAction", "systems"], max: 2 },
+    { key: "opportunity", core: true, fields: ["opportunity"], max: 2 }
+  ];
+  var EXTRA_ORDER = ["metric", "time", "failureMode", "backstage"], ROWS_WANTED = 7, MAX_WIDTH = 120;
+
+  /* ── values ─────────────────────────────────────────────────────────── */
+  function list(v) { return v === undefined || v === null ? [] : Array.isArray(v) ? v : [v]; }
+  function isOn(v) { return v !== undefined && v !== null && v !== false && !/^\s*(false|no|)\s*$/i.test(String(v)); }
+  function text(v) {
+    if (v === true || v === null || v === undefined) return "";
+    if (typeof v !== "object") return String(v).trim();
+    if (Array.isArray(v)) return v.map(text).filter(Boolean).join(", ");
+    var main = v.description || v.action;
+    if (main) return text(main);
+    return Object.keys(v).filter(function (k) { return k[0] !== "_"; }).map(function (k) { return text(v[k]); }).filter(Boolean).join("; ");
+  }
+  function width(s) { var n = 0; for (var c of s) n += /[\u1100-\u11ff\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\uff00-\uff60]/.test(c) ? 2 : 1; return n; }
+  /* First sentence; if that is still too long, cut at a word or a comma. "…"
+     marks anything left out. A quotation keeps its closing mark. */
+  function shorten(s) {
+    var open = s[0], close = { '"': '"', "“": "”", "「": "」", "«": "»" }[open], quoted = close && s.length > 1 && s[s.length - 1] === close;
+    var body = quoted ? s.slice(1, -1) : s, m = body.match(/^[\s\S]*?(?:[。！？]|[.!?](?=\s+["“(«]?[A-ZÀ-Þ0-9]))/), out = m ? m[0] : body;
+    if (width(out) > MAX_WIDTH) {
+      var cut = ""; for (var c of out) { if (width(cut + c) > MAX_WIDTH) break; cut += c; }
+      out = cut.replace(/(\s+\S*|[，、；,;][^，、；,;]*)$/, "") || cut;
+    }
+    if (out.trim() !== body.trim()) out = out.replace(/[\s,;，、；。.]+$/, "") + "…";
+    return quoted ? open + out + close : out;
+  }
+
+  /* ── links ──────────────────────────────────────────────────────────── */
+  function links(v, ids) {
+    var found = [];
+    list(v).forEach(function (item) {
+      if (item && typeof item === "object") item = text(item);
+      String(item).split(/[;；\n]/).forEach(function (part) {
+        var from = 0, re = /→\s*([a-z0-9][a-z0-9-]*)/g, m;
+        while ((m = re.exec(part))) if (ids[m[1]]) {
+          found.push({ to: m[1], when: part.slice(from, m.index).replace(/^[\s,，]+|[\s:：,，]+$/g, "") });
+          from = re.lastIndex;
+        }
+      });
+    });
+    return found;
+  }
+
+  /* ── plan ───────────────────────────────────────────────────────────── */
+  function plan(data) {
+    var ids = {}, steps = [];
+    data.milestones.forEach(function (m) { (m.steps || []).forEach(function (s) {
+      var f = s.fields || {}, d = text(f.description);
+      var name = text(s.title || f.title) || (/[\u3040-\u30ff\u4e00-\u9fff]/.test(d) ? d.split(/[，。；：！？,;]/)[0]
+        : s.id.charAt(0).toUpperCase() + s.id.slice(1).replace(/-/g, " "));
+      var v = isOn(f.emotionValence) ? Number(f.emotionValence) : NaN;
+      var step = { id: s.id, no: steps.length + 1, title: name, fields: f, sources: s.sources || {},
+        mot: isOn(f.momentOfTruth), valence: isNaN(v) ? null : Math.max(-2, Math.min(2, v)),
+        priority: { "must-fix": 0, "should-fix": 1, "nice-to-have": 2 }[String(f.priority || "").trim()] };
+      if (step.priority === undefined) step.priority = 3;
+      ids[s.id] = step; steps.push(step);
+    }); });
+
+    /* How each step is reached. A plain `next` makes it an ordinary step;
+       otherwise the condition that leads to it is shown with it. */
+    var edges = [], into = {};
+    function edge(a, b, kind, when) { edges.push({ from: a.id, to: b, kind: kind }); (into[b] = into[b] || []).push({ kind: kind, when: when, from: a }); }
+    steps.forEach(function (s) {
+      var next = links(s.fields.next, ids), one = next.length === 1 && !next[0].when;
+      next.forEach(function (l) { edge(s, l.to, one ? "next" : "if", l.when); });
+      links(s.fields.branchCondition, ids).forEach(function (l) {
+        if (!next.some(function (n) { return n.to === l.to; })) edge(s, l.to, "if", l.when); });
+      links(s.fields.recoveryPath, ids).forEach(function (l) { edge(s, l.to, "fail", ""); });
+      var par = links(s.fields.parallelPath, ids);
+      par.forEach(function (l) { ids[l.to].parallel = true; });
+    });
+    steps.forEach(function (s) {
+      var i = into[s.id] || [], has = function (k) { return i.filter(function (e) { return e.kind === k; })[0]; };
+      var e = has("next") ? null : has("if") || has("fail");
+      s.reached = e ? { kind: e.kind, when: e.when, from: e.from.id } : null;
+    });
+
+    /* Columns: milestones. A journey with one milestone uses its steps instead. */
+    var ms = data.milestones.filter(function (m) { return (m.steps || []).length; });
+    var bySteps = ms.length === 1;
+    var columns = bySteps ? steps.map(function (s) { return { title: s.title, steps: [s] }; })
+      : ms.map(function (m) { return { title: m.title, description: m.description, steps: m.steps.map(function (s) { return ids[s.id]; }) }; });
+
+    /* Who speaks first in a cell: the moment of truth, then priority, then the
+       lowest emotion, then the order of the journey. */
+    function lead(list) {
+      return list.slice().sort(function (a, b) {
+        return (b.mot - a.mot) || (a.priority - b.priority) ||
+          ((a.valence === null ? 9 : a.valence) - (b.valence === null ? 9 : b.valence)) || (a.no - b.no);
+      });
+    }
+    function entriesOf(s, row) {
+      if (row.key === "momentOfTruth") return s.mot ? [{ step: s, field: "momentOfTruth", text: text(s.fields.momentOfTruth).replace(/^(true|yes)$/i, "") }] : [];
+      if (row.key === "time") {
+        var t = row.fields.filter(function (k) { return isOn(s.fields[k]); }).map(function (k) { return { step: s, field: k, text: text(s.fields[k]), size: span(text(s.fields[k])) }; });
+        return t.sort(function (a, b) { return b.size - a.size; }).slice(0, 1);
+      }
+      for (var k of row.fields) {            // the first of the row's fields the step has
+        var got = list(s.fields[k]).map(text).filter(Boolean);
+        if (k === "systems" && got.length) got = [got.join(", ")];
+        if (got.length) return got.map(function (x) { return { step: s, field: k, text: x }; });
+      }
+      return [];
+    }
+    function cell(col, row) {
+      var all;
+      if (row.key === "touchpoint") {        // each place once, in journey order
+        var seen = {};
+        all = [].concat.apply([], col.steps.map(function (s) { return entriesOf(s, row); })).filter(function (e) { return seen[e.text] ? false : (seen[e.text] = true); });
+        var keep = lead(all.map(function (e) { return e.step; })).slice(0, row.max);
+        var show = all.filter(function (e) { return keep.indexOf(e.step) >= 0; }).slice(0, row.max);
+        return { show: show, rest: all.filter(function (e) { return show.indexOf(e) < 0; }) };
+      }
+      var order = row.key === "momentOfTruth" ? col.steps : lead(col.steps);
+      var per = order.map(function (s) { return entriesOf(s, row); }).filter(function (e) { return e.length; });
+      if (row.key === "time") per.sort(function (a, b) { return b[0].size - a[0].size; });
+      // one line per step first; a step's second and third lines wait behind "more"
+      var first = per.map(function (e) { return e[0]; }), others = [].concat.apply([], per.map(function (e) { return e.slice(1); }));
+      if (first.length < row.max) { others = first.concat(others); first = others.splice(0, row.max); }
+      if (row.key === "emotion" && curve) { first = first.slice(0, row.max); others = []; }
+      return { show: first.slice(0, row.max), rest: first.slice(row.max).concat(others) };
+    }
+
+    var withValence = steps.filter(function (s) { return s.valence !== null; }).length;
+    var curve = withValence >= 3 && withValence * 2 >= steps.length;
+    function hasData(row) {
+      if (row.key === "steps") return true;
+      if (row.key === "emotion" && curve) return true;
+      return steps.some(function (s) { return entriesOf(s, row).length; });
+    }
+    var rows;
+    if (data.rows && data.rows.length) {
+      rows = data.rows.map(function (k) { return ROWS.filter(function (r) { return r.key === k; })[0] || { key: k, fields: [k], max: 2 }; });
+      [1, 0].forEach(function (i) {          // never without the steps and the moments of truth
+        if (rows.indexOf(ROWS[i]) < 0 && hasData(ROWS[i])) rows.unshift(ROWS[i]); });
+    } else {
+      var on = ROWS.filter(function (r) { return r.core && hasData(r); });
+      EXTRA_ORDER.forEach(function (k) {
+        var r = ROWS.filter(function (x) { return x.key === k; })[0];
+        if (on.length < ROWS_WANTED && hasData(r)) on.push(r);
+      });
+      rows = ROWS.filter(function (r) { return on.indexOf(r) >= 0; });
+    }
+    return {
+      bySteps: bySteps, band: bySteps ? ms[0] : null, steps: steps, columns: columns, edges: edges, curve: curve,
+      rows: rows.map(function (r) { return { key: r.key, cells: r.key === "steps" && !bySteps ? null : columns.map(function (c) { return cell(c, r); }) }; })
+    };
+  }
+
+  /* How long a time text says, roughly in seconds: its largest unit times the
+     largest number written with it. Only used to put the longest first. */
+  function span(s) {
+    if (/indefinit|never|unlimited|无限|无期限|一直|不定|無期限|いつまでも|indéfini/i.test(s)) return 1e12;
+    var units = [[/year|年|\ban(s|née|nées)?\b/i, 31536000], [/month|个月|ヶ月|か月|\bmois\b/i, 2592000], [/week|周|星期|週|semaine/i, 604800],
+      [/day|天|日|jour/i, 86400], [/hour|\bhrs?\b|\bh\b|小时|時間|heure/i, 3600], [/min|分/i, 60], [/sec|秒|\bs\b/i, 1]];
+    for (var u of units) if (u[0].test(s)) return u[1] * Math.max.apply(null, (s.match(/\d+(\.\d+)?/g) || ["1"]).map(Number).filter(Boolean).concat(1e-3));
+    return 0;
+  }
+  return { plan: plan, shorten: shorten, links: links, text: text, span: span };
+})();
+if (typeof module !== "undefined") module.exports = JourneyMap;
+
+/* ==========================================================================
+   The drawing. Nothing below decides what is shown.
+   ========================================================================== */
+if (typeof document !== "undefined") (function () {
+  var data = JSON.parse(document.getElementById("journey").textContent), map = JourneyMap.plan(data);
+  var lang = (document.documentElement.lang || "en").slice(0, 2).toLowerCase();
+  var WORDS = {
+    en: { steps: "Steps", happens: "What happens", momentOfTruth: "Moment of truth", thinking: "Thoughts", touchpoint: "Touchpoints", emotion: "Emotion", time: "Time", metric: "Numbers", painPoint: "Pain points", failureMode: "What can go wrong", backstage: "Behind the scenes", opportunity: "Opportunities",
+      if: "If ", fail: "If that fails", branch: "On one branch", parallel: "At the same time", waitTime: "Wait: ", more: "+{n} more", less: "Show fewer", none: "Not recorded", source: "Source: ", scale: "+2 good\n−2 bad", gap: "? not recorded", legendNo: "Numbers are step numbers", legendDash: "Dashed: only on some paths", click: "Select a step for its full record", count: "{s} steps", updated: "Updated {d}", close: "Close" },
+    zh: { steps: "步骤", happens: "发生了什么", momentOfTruth: "关键时刻", thinking: "想法", touchpoint: "触点", emotion: "情绪", time: "耗时", metric: "数据", painPoint: "痛点", failureMode: "可能出错", backstage: "幕后", opportunity: "机会点",
+      if: "如果：", fail: "如果没成功", branch: "其中一条分支", parallel: "同时进行", waitTime: "等待：", more: "还有 {n} 条", less: "收起", none: "未记录", source: "来源：", scale: "+2 好\n−2 差", gap: "? 未记录", legendNo: "数字是步骤编号", legendDash: "虚线：只有部分路径会走", click: "点步骤看完整记录", count: "{s} 个步骤", updated: "更新于 {d}", close: "关闭" },
+    ja: { steps: "ステップ", happens: "できごと", momentOfTruth: "真実の瞬間", thinking: "思考", touchpoint: "タッチポイント", emotion: "感情", time: "所要時間", metric: "数値", painPoint: "ペインポイント", failureMode: "起こりうる失敗", backstage: "舞台裏", opportunity: "機会",
+      if: "条件：", fail: "うまくいかない場合", branch: "分岐のひとつ", parallel: "同時に進行", waitTime: "待ち：", more: "ほか {n} 件", less: "閉じる", none: "記録なし", source: "出典：", scale: "+2 良い\n−2 悪い", gap: "? 記録なし", legendNo: "数字はステップ番号", legendDash: "破線：一部の経路のみ", click: "ステップを選ぶと全項目を表示", count: "{s} ステップ", updated: "更新 {d}", close: "閉じる" },
+    fr: { steps: "Étapes", happens: "Ce qui se passe", momentOfTruth: "Moment de vérité", thinking: "Pensées", touchpoint: "Points de contact", emotion: "Émotion", time: "Durée", metric: "Chiffres", painPoint: "Points de friction", failureMode: "Ce qui peut échouer", backstage: "En coulisses", opportunity: "Opportunités",
+      if: "Si : ", fail: "En cas d’échec", branch: "Sur une branche", parallel: "En même temps", waitTime: "Attente : ", more: "+{n} autres", less: "Réduire", none: "Non renseigné", source: "Source : ", scale: "+2 bien\n−2 mal", gap: "? non renseigné", legendNo: "Les chiffres sont les numéros d’étape", legendDash: "Pointillés : certains parcours seulement", click: "Choisir une étape pour tout voir", count: "{s} étapes", updated: "Mis à jour le {d}", close: "Fermer" }
+  };
+  var W = WORDS[lang] || WORDS.en, labels = data.labels || {};
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); }
+  function fieldLabel(k) { return labels[k] || (W[k] && k !== "waitTime" ? W[k] : k.replace(/^[a-z]+_/, "").replace(/([A-Z])/g, " $1").toLowerCase().replace(/^./, function (c) { return c.toUpperCase(); })); }
+  var DOT = '<span class="mot" role="img" aria-label="' + esc(W.momentOfTruth) + '"></span>';
+  var byId = {}; map.steps.forEach(function (s) { byId[s.id] = s; });
+
+  function reached(s) {
+    var r = s.reached;
+    if (r) return r.kind === "fail" ? W.fail : r.when ? (/^(if |when |unless |si |如果|若|当)/i.test(r.when) ? r.when : W.if + r.when) : W.branch;
+    return s.parallel ? W.parallel : "";
+  }
+  function stepList(col) {
+    return '<ol class="steps">' + col.steps.map(function (s) {
+      var why = reached(s);
+      return '<li' + (s.reached ? ' class="alt"' : "") + '>' + '<span class="no">' + s.no + '</span><span><button class="link" data-step="' + esc(s.id) + '">' + esc(s.title) + '</button>' +
+        (s.mot ? DOT : "") + '</span>' + (why ? '<span class="when">' + esc(why) + '</span>' : "") + '</li>';
+    }).join("") + '</ol>';
+  }
+  function entry(e, row, alone, hidden) {
+    var t = JourneyMap.shorten(e.text), src = e.step.sources[e.field];
+    if (!t) return '<div' + (hidden ? " hidden" : "") + '><button class="link" data-step="' + esc(e.step.id) + '">' + (alone ? "" : e.step.no + " ") + esc(e.step.title) + '</button></div>';
+    return '<div' + (hidden ? " hidden" : "") + '>' + (e.field === "waitTime" ? esc(W.waitTime) : "") + esc(t) +
+      (src ? ' <span class="ev">(' + esc(W.source + src) + ')</span>' : "") +
+      (alone ? "" : '<button class="src" data-step="' + esc(e.step.id) + '">' + e.step.no + " " + esc(e.step.title) + '</button>') + '</div>';
+  }
+  function cellHTML(c, row, col) {
+    if (!c.show.length) return '<span class="none" title="' + esc(W.none) + '" aria-label="' + esc(W.none) + '">—</span>';
+    var alone = col.steps.length === 1 || row.key === "touchpoint";
+    return '<div class="entries">' + c.show.map(function (e) { return entry(e, row, alone); }).join("") + c.rest.map(function (e) { return entry(e, row, alone, true); }).join("") + '</div>' +
+      (c.rest.length ? '<button class="more" data-more="' + c.rest.length + '">' + esc(W.more.replace("{n}", c.rest.length)) + '</button>' : "");
+  }
+
+  var n = map.columns.length, people = (data.personas || []).filter(function (p) { return p.type === "primary"; });
+  if (!people.length) people = (data.personas || []).slice(0, 1);
+  var gaps = map.curve && map.steps.some(function (s) { return s.valence === null; });
+  var some = map.steps.some(function (s) { return s.reached; });
+  var html = '<header class="head"><h1>' + esc(data.title) + '</h1><p>' + people.map(function (p) { return '<b>' + esc(p.name) + '</b>' + (p.role ? " · " + esc(p.role) : ""); }).join("; ") +
+    '</p><p>' + esc(W.count.replace("{s}", map.steps.length)) + (data.updated ? " · " + esc(W.updated.replace("{d}", data.updated)) : "") + '</p></header>' +
+    '<div class="scroll" tabindex="0" role="region" aria-label="' + esc(data.title) + '"><table style="min-width:' + (112 + n * (map.bySteps ? 184 : 208)) + 'px"><colgroup><col class="axis">' + map.columns.map(function () { return "<col>"; }).join("") + '</colgroup><thead>' +
+    (map.band ? '<tr class="band"><th class="axis"></th><th colspan="' + n + '">' + esc(map.band.title) + '</th></tr>' : "") +
+    '<tr><th class="axis"></th>' + map.columns.map(function (c) {
+      var s = c.steps[0], why = map.bySteps ? reached(s) : "";
+      return '<th scope="col"><strong>' + (map.bySteps ? '<button class="link" data-step="' + esc(s.id) + '">' + s.no + " " + esc(c.title) + '</button>' + (s.mot ? DOT : "") : esc(c.title)) + '</strong>' + (why ? '<span>' + esc(why) + '</span>' : "") + (c.description ? '<span>' + esc(JourneyMap.shorten(c.description)) + '</span>' : "") + '</th>'; }).join("") + '</tr></thead><tbody>' +
+    map.rows.map(function (r) {
+      var head = '<th scope="row" class="axis"', lab = esc(labels[r.key] && !W[r.key] ? labels[r.key] : W[r.key] || fieldLabel(r.key));
+      if (r.key === "steps" && map.bySteps) lab = esc(W.happens);
+      else if (r.key === "steps") return '<tr>' + head + '>' + lab + '</th>' + map.columns.map(function (c) { return '<td>' + stepList(c) + '</td>'; }).join("") + '</tr>';
+      var cells = r.cells.map(function (c, i) { return '<td>' + cellHTML(c, r, map.columns[i]) + '</td>'; }).join("");
+      if (r.key === "emotion" && map.curve) {
+        var words = r.cells.some(function (c) { return c.show.length; });
+        return '<tr>' + head + (words ? ' rowspan="2"' : "") + '>' + lab + '<small>' + esc(W.scale).replace("\n", "<br>") + (gaps ? "<br>" + esc(W.gap) : "") + '</small></th><td class="curve" colspan="' + n + '"></td></tr>' + (words ? '<tr class="words">' + cells + '</tr>' : "");
+      }
+      return '<tr>' + head + '>' + lab + '</th>' + cells + '</tr>';
+    }).join("") + '</tbody></table></div><footer class="foot">' + (map.steps.some(function (s) { return s.mot; }) ? '<span>' + DOT + esc(W.momentOfTruth) + '</span>' : "") + (map.curve ? '<span>' + esc(W.legendNo) + '</span>' : "") + (map.curve && some ? '<span>' + esc(W.legendDash) + '</span>' : "") + '<span>' + esc(W.click) + '</span></footer>';
+  var main = document.getElementById("map"); main.innerHTML = html;
+
+  /* The emotion curve: one point per step that has a value, one line per link. */
+  function draw() {
+    var td = main.querySelector("td.curve"); if (!td) return;
+    var box = td.getBoundingClientRect(), H = 160, mid = H / 2, unit = 29, at = {}, svg = "";
+    if (!box.width) return;
+    var ths = main.querySelectorAll("thead tr:last-child th:not(.axis)");
+    [-2, 0, 2].forEach(function (v) { var y = mid - v * unit; svg += '<path class="' + (v ? "grid" : "zero") + '" d="M0 ' + y + 'H' + box.width + '"/>'; });
+    map.columns.forEach(function (c, i) {
+      var r = ths[i].getBoundingClientRect(), x0 = r.left - box.left - td.clientLeft;
+      if (i) svg += '<path class="grid" d="M' + (x0 + .5) + ' 0V' + H + '"/>';
+      c.steps.forEach(function (s, j) { at[s.id] = { x: x0 + r.width * (j + .5) / c.steps.length, y: s.valence === null ? null : mid - s.valence * unit, s: s }; });
+    });
+    var line = function (a, b, cls) { svg += '<path class="edge ' + cls + '" d="M' + a.x + " " + a.y + 'L' + b.x + " " + b.y + '"/>'; };
+    map.edges.forEach(function (e) { var a = at[e.from], b = at[e.to]; if (a.y !== null && b.y !== null) line(a, b, e.kind === "next" ? "" : "alt"); });
+    // across a step nobody recorded: a dotted bridge, never an invented point
+    Object.keys(at).forEach(function (id) {
+      var g = at[id]; if (g.y !== null) return;
+      var ins = map.edges.filter(function (e) { return e.to === id && at[e.from].y !== null; }), outs = map.edges.filter(function (e) { return e.from === id && at[e.to].y !== null; });
+      ins.forEach(function (i) { outs.forEach(function (o) { line(at[i.from], at[o.to], "gap"); }); });
+    });
+    map.steps.forEach(function (s) {
+      var p = at[s.id], g = '<g data-step="' + esc(s.id) + '" class="' + (s.valence > 0 ? "pos" : s.valence < 0 ? "neg" : "neu") + (s.mot ? " is-mot" : "") + '"><title>' + esc(s.no + " " + s.title + (s.valence === null ? " — " + W.none : "")) + '</title><rect x="' + (p.x - 12) + '" y="0" width="24" height="' + H + '" fill="transparent"/>';
+      if (p.y === null) svg += g + '<text x="' + p.x + '" y="' + (H - 6) + '" text-anchor="middle">' + s.no + ' ?</text></g>';
+      else svg += g + '<circle cx="' + p.x + '" cy="' + p.y + '" r="' + (s.mot ? 5.5 : 4) + '"/><text x="' + p.x + '" y="' + (s.valence < 0 ? p.y + 19 : p.y - 11) + '" text-anchor="middle">' + s.no + '</text></g>';
+    });
+    td.innerHTML = '<svg role="img" aria-label="' + esc(W.emotion) + '">' + svg + '</svg>';
+  }
+  draw();
+  if (window.ResizeObserver) new ResizeObserver(draw).observe(main.querySelector("table"));
+  window.addEventListener("beforeprint", draw);
+
+  /* A step's full record. */
+  var dialog = document.getElementById("detail");
+  function value(v) {
+    if (v && typeof v === "object" && !Array.isArray(v)) return Object.keys(v).map(function (k) { return '<p><span class="ev">' + esc(fieldLabel(k)) + ':</span> ' + esc(JourneyMap.text(v[k])) + '</p>'; }).join("");
+    if (Array.isArray(v)) return v.map(function (x) { return x && typeof x === "object" ? value(x) : value(x); }).join("");
+    return '<p>' + esc(v === true ? "✓" : v).replace(/→ ?([a-z0-9][a-z0-9-]*)/g, function (all, id) { return byId[id] ? "→ " + byId[id].no + " " + esc(byId[id].title) : all; }) + '</p>';
+  }
+  function show(id) {
+    var s = byId[id]; if (!s) return;
+    dialog.innerHTML = '<button class="close">' + esc(W.close) + '</button><h2 id="detail-title">' + s.no + " " + esc(s.title) + (s.mot ? " " + DOT : "") + '</h2><p class="lead">' + esc(JourneyMap.text(s.fields.description)) + '</p><dl>' +
+      Object.keys(s.fields).filter(function (k) { return k !== "description" && k !== "title"; }).map(function (k) {
+        return '<dt>' + esc(fieldLabel(k)) + '</dt><dd>' + value(s.fields[k]) + (s.sources[k] ? '<p class="ev">' + esc(W.source + s.sources[k]) + '</p>' : "") + '</dd>'; }).join("") + '</dl>';
+    dialog.showModal();
+  }
+  document.addEventListener("click", function (e) {
+    var t = e.target, more = t.closest(".more"), step = t.closest("[data-step]");
+    if (more) {
+      var open = more.getAttribute("aria-expanded") === "true", all = more.previousElementSibling.children, k = Number(more.dataset.more);
+      for (var i = all.length - k; i < all.length; i++) all[i].hidden = open;
+      more.setAttribute("aria-expanded", String(!open)); more.textContent = open ? W.more.replace("{n}", k) : W.less; draw();
+    } else if (step) show(step.getAttribute("data-step"));
+    else if (t === dialog || t.closest(".close")) dialog.close();
+  });
+})();
+</script>
+</body>
+</html>

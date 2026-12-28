@@ -22,19 +22,23 @@ Transform journey understanding into audience-appropriate output.
 3. For Interactive HTML, select rendering mode + interaction mode:
 
    **Rendering** (from data shape):
-   - Default → Card grid
+   - Default → User journey map: milestones as columns, experience as rows, the whole journey on one page
+   - Every step in full, one card each, or the user asks for cards → Card grid
    - Active categories include frontstage/backstage/support → Swimlane
    - Primary dimension is temporal/duration → Timeline
    - Emotional arc is focus → Emotion curve (or as overlay/multi-view tab)
    - Narrative / empathy, strong arc with per-step scenes → Storyboard (a film-storyboard table; the visual cousin of the Storyline)
 
    **Interaction** (from step count):
+   - User journey map → always Scroll-driven
    - ≤ 15 steps → Scroll-driven
    - 16–60 steps → Focus+Context
    - \> 60 steps → Zoom-pan
    - Multiple audiences → Multi-view (tabs between rendering modes)
 
-   Consult `assets/templates/rendering/` for HTML structure, `assets/templates/interaction/` for JS behavior, and `assets/templates/wireframes/` for combined layout reference. See `references/html-rendering-guide.md` for color system and data mapping.
+   For the User journey map, copy `assets/templates/rendering/journey-map.html` and replace its data
+   block with the journey's fields, word for word: the template summarises by fixed rules, you do not
+   (see the guide, "User journey map"). For the other layouts, consult `assets/templates/rendering/` for HTML structure, `assets/templates/interaction/` for JS behavior, and `assets/templates/wireframes/` for combined layout reference. See `references/html-rendering-guide.md` for color system and data mapping.
 
    **Colour comes from tokens, never from literals.** Write every colour as `var(--…)`
    from the Tier-2 vocabulary, then let the script install the palette:

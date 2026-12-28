@@ -199,8 +199,8 @@ references/
   modes/                          # Per-mode playbooks (plan, modify, express, review), loaded on demand
   html-rendering-guide.md         # Interactive HTML: rendering matrix, color, data mapping
   i18n/                           # Language packs (en, fr, ja, zh): field labels and the words people use for each field
-assets/theme/                     # journey-tokens.css (3-tier colour system) + presets; installed by `journey.sh theme`
-assets/templates/                 # 5 rendering modes (card, timeline, swimlane, emotion, storyboard) + interaction + wireframe templates
+assets/theme/                     # journey-tokens.css (3-tier colour system) + colour presets + fonts; installed by `journey.sh theme`
+assets/templates/                 # Layouts (user journey map by default; cards, timeline, swimlane, emotion curve, storyboard, …) + interaction + wireframe templates
 examples/                         # Golden examples
 demos/                            # Journey sources + expression examples (markdown), runnable scripts, guided walkthrough
 ```

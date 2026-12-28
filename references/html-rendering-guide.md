@@ -12,7 +12,8 @@ The Interactive HTML output combines one **rendering mode** (layout structure) w
 
 | Mode | Structure | Choose when |
 |------|-----------|-------------|
-| **Card grid** | Vertical card stack grouped by milestone | Default. Most versatile, mobile-friendly |
+| **User journey map** (`journey-map`) | Table: milestones as columns, dimensions of the experience as rows | **Default.** The whole journey on one page, at milestone level; every step is one click away |
+| **Card grid** | Vertical card stack grouped by milestone | Every step in full, one after another; reading on a phone; or the user asks for cards |
 | **Timeline** | Horizontal axis, steps as nodes | Duration/temporal dimension is primary |
 | **Swimlane** | Horizontal lanes per service layer | Active categories include frontstage/backstage/support |
 | **Emotion curve** | Valence line chart over steps | Emotional arc is the focus. Also works as overlay on other modes |
@@ -34,6 +35,7 @@ The Interactive HTML output combines one **rendering mode** (layout structure) w
 
 |                    | Scroll | Focus+Context | Zoom-pan | Multi-view |
 |--------------------|:---:|:---:|:---:|:---:|
+| **User journey map** | ✓ | — | — | ✓ |
 | **Card grid**      | ✓ | ✓ | — | ✓ |
 | **Timeline**       | ✓ | ✓ | ✓ | — |
 | **Swimlane**       | ✓ | ✓ | ✓ | — |
@@ -56,7 +58,8 @@ elif step_count <= 60:     interaction = focus+context
 else:                      interaction = zoom-pan
 
 # Step 2: Rendering mode (from data shape)
-rendering = card-grid  # default
+rendering = journey-map  # default. Always scroll-driven, whatever the step count:
+                         # it summarises by milestone, so 60 steps still fit one table
 
 if active_categories include service-layers (frontstage, backstage, support):
     rendering = swimlane
@@ -225,9 +228,96 @@ the surface colour and writes the matching selector; hand-edit and you own this.
 
 ---
 
+## User journey map
+
+The default layout. Template: `assets/templates/rendering/journey-map.html`.
+
+### Making one
+
+1. Copy the template. Set `<html lang>` and `<title>`.
+2. Replace the JSON in `<script id="journey">` with the journey, **copied field by field**: every
+   step, in file order, every field it has, the values as written. Keep the arrows
+   (`"next": "→ create-account"`, or a list when `next` has several: `["no match → outcome-a",
+   "match → outcome-b"]`). Nested sub-bullets become an object. `_provenance: source: X` on a field
+   goes into that step's `"sources": {"field": "X"}`. A step's `title` goes beside its `id`.
+3. For a page that is not in English, fill `"labels"` from the **Label** column of
+   `references/i18n/<lang>.md` for the fields used.
+4. `journey.sh theme <file> --init`, plus `--color` / `--font` if asked.
+
+**You do not summarise.** The script in the template decides what each cell shows, by the rules
+below, so the same journey always gives the same map. Do not shorten, merge or reword values in the
+JSON to make a cell read better; if a cell reads badly, the fix belongs in the journey file (Modify),
+for example a step `title`. Do not edit the script or the CSS. If the user wants the map in another
+language than the file, translate the values and nothing else.
+
+### What it shows
+
+These are the rules the script follows. Use them to explain a map, and to fill the cells by hand
+only where a script cannot run (a table in a Markdown document or an email).
+
+**Columns.** One per milestone, in file order. A journey with a single milestone uses its steps as
+columns instead, with the milestone's title above them; nothing needs summarising then, and the first
+row says what happens.
+
+**Rows.** Always in this order. *Core* rows appear when at least one step has data for them. If
+fewer than seven do, *extra* rows with data join, in the order Numbers, Time, What can go wrong,
+Behind the scenes, until there are seven. No row appears for data nobody recorded.
+
+| Row | Fields | Lines per cell |
+|---|---|---|
+| Steps (core) | the step's `title`; without one, its id as words, or for Chinese and Japanese the first clause of `description` | every step |
+| Moment of truth (core) | `momentOfTruth` | every one, never cut |
+| Thoughts (core) | `thinking` | 1 |
+| Touchpoints (core) | `touchpoint`, else `channel`; each once, in journey order | 4 |
+| Emotion (core) | `emotionValence` as a curve, with the words of `emotion` below it | 1 |
+| Time | the longer of `waitTime` and `duration` for each step; longest first | 2 |
+| Numbers | `dropoffRate`, else `conversionRate`, `metric`, `kpi` | 2 |
+| Pain points (core) | `painPoint` | 2 |
+| What can go wrong | `failureMode` | 2 |
+| Behind the scenes | `backstage`, else `backstageAction`, `systems` | 2 |
+| Opportunities (core) | `opportunity` | 2 |
+
+When the user asks for particular rows, list them in `"rows"`, for example
+`["steps", "painPoint", "responsibleTeam"]`; any schema field works. Steps and Moment of truth are
+added if left out.
+
+**Which step speaks for a milestone.** A cell never blends steps. It quotes some of them, and names
+the step under each quote. The order is:
+
+1. a step with a `momentOfTruth`;
+2. then by `priority`: must-fix, should-fix, nice-to-have, none;
+3. then the lowest `emotionValence` (a step without one comes last);
+4. then file order.
+
+Each step gives one line before any step gives a second. What does not fit is counted (`+2 more`) and
+opens in place.
+
+**The moment of truth survives.** Its step carries the red dot in the Steps row and on the curve, its
+text is always in its own row, and it speaks first in every other cell of its column. Several moments
+of truth all get their dot. Nothing else on the map is red. `momentOfTruth: true` marks the step
+without a text; `false` is the same as leaving it out.
+
+**Long texts.** A line shows the first sentence. If that is wider than 120 characters (60 in Chinese
+or Japanese) it is cut at a word or a comma. `…` marks anything left out, and the step's panel has
+the full text.
+
+**Branches.** All steps are listed, in file order. A step that a plain `next` leads to is an ordinary
+step. One reached only through a condition is indented with the condition ("If no match"); one
+reached only through `recoveryPath` is indented as "If that fails". Steps started by a
+`parallelPath` are marked "At the same time". No branch is dropped and none is picked as the main one.
+
+**The curve.** Drawn when at least half the steps, and at least three, have an `emotionValence`;
+otherwise the row shows the words only. One point per step, numbered like the Steps row. Points above
+neutral are hollow, below are solid. A solid line is a plain `next`, a dashed one a condition or a
+recovery. A step without a value gets a `?` and a dotted line across it. **Never guess a value.**
+
+**Empty cells** show "—", meaning not recorded. Do not fill them.
+
+---
+
 ## Data Mapping
 
-How journey schema fields map to visual elements in the HTML output.
+How journey schema fields map to visual elements in the other layouts.
 
 **Field labels.** Wherever a field's name is shown (card sections, lane headers, legends,
 tooltips), use the **Label** column of the language pack for the user's language,
