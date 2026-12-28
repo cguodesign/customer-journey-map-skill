@@ -19,11 +19,19 @@
   var FONTS = {/*fonts*/};
   var DEFAULTS = {/*defaults*/};
 
-  var zh = /^zh/i.test(root.lang || "");
-  var NAMES = zh ? {
+  var lang = (root.lang || "en").slice(0, 2).toLowerCase();
+  var NAMES = lang === "zh" ? {
     color: "配色", font: "字体", light: "默认", dark: "默认（深色）", custom: "自定义",
     paper: "纸白", blueprint: "蓝图", contrast: "高对比", graphite: "石墨", midnight: "午夜", cyanotype: "晒图",
     sans: "黑体", serif: "衬线", rounded: "圆体", condensed: "窄体"
+  } : lang === "ja" ? {
+    color: "配色", font: "書体", light: "標準", dark: "標準（ダーク）", custom: "カスタム",
+    paper: "ペーパー", blueprint: "ブループリント", contrast: "ハイコントラスト", graphite: "グラファイト", midnight: "ミッドナイト", cyanotype: "青写真",
+    sans: "ゴシック", serif: "明朝", rounded: "丸ゴシック", condensed: "コンデンス"
+  } : lang === "fr" ? {
+    color: "Couleur", font: "Police", light: "Par défaut", dark: "Par défaut (sombre)", custom: "Personnalisé",
+    paper: "Papier", blueprint: "Plan", contrast: "Contraste élevé", graphite: "Graphite", midnight: "Minuit", cyanotype: "Cyanotype",
+    sans: "Sans empattement", serif: "Avec empattements", rounded: "Arrondie", condensed: "Étroite"
   } : { color: "Color", font: "Font", light: "Default", dark: "Default (dark)", custom: "Custom", contrast: "High contrast" };
   function label(k) { return NAMES[k] || k.charAt(0).toUpperCase() + k.slice(1).replace(/-/g, " "); }
 
