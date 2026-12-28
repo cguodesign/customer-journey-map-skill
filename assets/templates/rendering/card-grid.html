@@ -287,14 +287,14 @@
   .journey-title span { display: block; font-size: 0.8rem; font-weight: 400; color: var(--text-muted); margin-top: 4px; }
 
   /* Milestone heading */
-  .milestone { background: var(--milestone-bg); color: var(--milestone-text); font-size: 0.85rem; font-weight: 600; padding: 8px 12px; border-radius: 4px; margin: 20px 0 12px; }
+  .milestone { background: var(--milestone-bg); color: var(--milestone-text); font-size: 0.85rem; font-weight: 600; padding: 8px 12px; border-radius: var(--radius-sm); margin: 20px 0 12px; }
 
   /* Step card */
-  .card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 6px; padding: 14px 14px 14px 18px; margin-bottom: 4px; position: relative; box-shadow: 0 1px 3px var(--card-shadow); border-left: 4px solid var(--valence-neutral); /* left border bar: set to valence color */ }
+  .card { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 14px 14px 18px; margin-bottom: 4px; position: relative; box-shadow: 0 1px 3px var(--card-shadow); border-left: 4px solid var(--valence-neutral); /* left border bar: set to valence color */ }
   .card h3 { font-size: 0.95rem; font-weight: 600; margin-bottom: 4px; }
   .card .desc { font-size: 0.8rem; color: var(--text-muted); margin-bottom: 8px; }
   .card .meta { display: flex; gap: 12px; font-size: 0.75rem; color: var(--text-muted); }
-  .card .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 0.7rem; font-weight: 500; }
+  .card .badge { display: inline-block; padding: 2px 8px; border-radius: var(--radius-lg); font-size: 0.7rem; font-weight: 500; }
 
   /* MARKER: moment-of-truth (red dot top-right), failure-point (ink dot top-left) -->  */
   .card .marker { position: absolute; width: 8px; height: 8px; border-radius: 50%; }
@@ -307,7 +307,7 @@
   /* Expanded card: layer sections */
   .card.expanded { padding-bottom: 0; }
   .card .layer { padding: 10px 14px; margin: 8px -14px 0 -18px; border-top: 1px dashed var(--border); font-size: 0.8rem; }
-  .card .layer:last-child { border-radius: 0 0 6px 6px; margin-bottom: 0; }
+  .card .layer:last-child { border-radius: 0 0 var(--radius) var(--radius); margin-bottom: 0; }
   .card .layer-label { font-weight: 600; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 4px; color: var(--text-muted); }
   .card .layer.frontstage { background: var(--frontstage-bg); }
   .card .layer.backstage { background: var(--backstage-bg); }

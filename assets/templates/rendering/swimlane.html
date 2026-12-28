@@ -285,7 +285,7 @@
   body { font-family: var(--font); background: var(--bg); color: var(--text); padding: 24px; overflow-x: auto; }
 
   /* Blueprint grid: label column + N phase columns */
-  .blueprint { display: grid; grid-template-columns: var(--label-width) repeat(3, 1fr); min-width: 600px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+  .blueprint { display: grid; grid-template-columns: var(--label-width) repeat(3, 1fr); min-width: 600px; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 
   /* Top-left corner cell */
   .corner { background: var(--phase-bg); border-bottom: 1px solid var(--border); border-right: 1px solid var(--border); padding: 10px; font-size: 0.7rem; color: var(--text-muted); }
@@ -312,7 +312,7 @@
   .lane-support .cell { background: var(--support-bg); }
 
   /* Action box inside a cell -->  */
-  .box { background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 6px 10px; font-size: 0.75rem; position: relative; flex: 1; text-align: center; }
+  .box { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 6px 10px; font-size: 0.75rem; position: relative; flex: 1; text-align: center; }
   /* Each box can carry markers: .mot (red dot top-right), .fail (ink dot top-left) -->  */
   .box .marker { position: absolute; width: 7px; height: 7px; border-radius: 50%; }
   .box .marker.mot { background: var(--mot-color); top: -3px; right: -3px; }

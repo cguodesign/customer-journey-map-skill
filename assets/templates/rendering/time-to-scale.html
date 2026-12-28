@@ -299,11 +299,11 @@
   .controls{display:flex;gap:10px;align-items:center;margin:22px 0 26px;
             font-size:11px;letter-spacing:.1em;text-transform:uppercase}
   .controls button{background:none;border:1px solid var(--line);color:var(--ink-muted);
-                   border-radius:5px;padding:6px 11px;font:inherit;cursor:pointer}
+                   border-radius:var(--radius);padding:6px 11px;font:inherit;cursor:pointer}
   .controls button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);
                                         background:var(--accent-soft)}
 
-  .strip{position:relative;height:96px;border:1px solid var(--line);border-radius:4px;
+  .strip{position:relative;height:96px;border:1px solid var(--line);border-radius:var(--radius-sm);
          overflow:hidden;background:var(--surface-1)}
   .seg{position:absolute;top:0;bottom:0}
   .seg.acting{background:var(--accent)}
