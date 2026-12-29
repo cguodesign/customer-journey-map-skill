@@ -45,7 +45,7 @@ _cache_root() {
   printf "%s" "$d"
 }
 
-JOURNEY_SKILL_VERSION="0.3.0"
+JOURNEY_SKILL_VERSION="0.4.0"
 JOURNEY_FORMAT_SUPPORTED="0.3"   # the newest journey format this script writes
 
 die()       { printf 'journey.sh: %s\n' "$*" >&2; exit 1; }   # invalid content / bad argument
@@ -917,7 +917,9 @@ cmd_verify_log() {
   out="$(_log_graph "$log" verify "$rev")"
   printf '%s\n' "$out" | grep -v '^INFO' || true
   info="$(printf '%s\n' "$out" | grep '^INFO' | tail -1)"
-  if printf '%s\n' "$out" | grep -q '^ERROR'; then
+  # count, not grep -q: that stops at the first match, and under pipefail the printf it cuts off
+  # would make a long list of errors look like none
+  if [ "$(printf '%s\n' "$out" | grep -c '^ERROR')" -gt 0 ]; then
     printf 'FAILED: %s.log has %s error(s)\n' "$name" "$(printf '%s\n' "$out" | grep -c '^ERROR')"
     return 1
   fi
@@ -1525,16 +1527,21 @@ cmd_set_author() {
 THEME_DIR="${JOURNEY_THEME:-$SCRIPT_DIR/../assets/theme}"
 
 # A rendering must be self-contained (one file, works offline, survives being
-# emailed), so the token layer is inlined rather than linked. Two marked regions
-# carry it: tokens = the shipped three-tier system, theme = this artifact's own
-# Tier-1 seeds. Everything between the markers is generated; everything outside
-# is the author's.
+# emailed), so the token layer is inlined rather than linked. Three marked
+# regions carry it: tokens = the shipped three-tier system, theme = this
+# artifact's own colour seeds, font = its font seeds. Colour and font are separate
+# regions so that setting one never touches the other. Everything between the
+# markers is generated; everything outside is the author's.
 _TOK_BEGIN='/* tokens:begin */'
 _TOK_END='/* tokens:end */'
 _THM_BEGIN='/* theme:begin */'
 _THM_END='/* theme:end */'
+_FNT_BEGIN='/* font:begin */'
+_FNT_END='/* font:end */'
 _SW_BEGIN='<!-- switcher:begin -->'
 _SW_END='<!-- switcher:end -->'
+_ICO_BEGIN='<!-- icons:begin -->'
+_ICO_END='<!-- icons:end -->'
 
 # Light or dark? Read it off the surface colour instead of asking, because the
 # answer decides a specificity fight the author cannot see: the token file's dark
@@ -1589,15 +1596,27 @@ _theme_scaffold() {
   mv "$tmp" "$file"
 }
 
-# Pin (or clear) data-theme on <html>. This is the half of theming that is pure
-# mechanism, and the half authors get wrong.
-_theme_pin_mode() {
-  local file="$1" mode="$2" tmp
+# Add an empty region right after another region's end marker, once.
+_theme_add_region_after() {
+  local file="$1" after="$2" begin="$3" end="$4" tmp
+  grep -qF "$begin" "$file" && return 0
   tmp="$(mktemp)"
-  awk -v mode="$mode" '
+  awk -v a="$after" -v b="$begin" -v e="$end" '
+    { print }
+    !d && index($0,a) { print b; print e; d=1 }
+    END { if (!d) exit 3 }
+  ' "$file" > "$tmp" || { rm -f "$tmp"; return 3; }
+  mv "$tmp" "$file"
+}
+
+# Set an attribute on <html>, or remove it when the value is empty.
+_theme_set_attr() {
+  local file="$1" attr="$2" value="$3" tmp
+  tmp="$(mktemp)"
+  awk -v attr="$attr" -v value="$value" '
     !done && /^[[:space:]]*<html[ >]/ {
-      sub(/ *data-theme="[a-z]*"/, "")
-      if (mode != "auto") sub(/<html/, "<html data-theme=\"" mode "\"")
+      sub(" *" attr "=\"[a-z0-9-]*\"", "")
+      if (value != "") sub(/<html/, "<html " attr "=\"" value "\"")
       done=1
     }
     { print }
@@ -1605,12 +1624,257 @@ _theme_pin_mode() {
   mv "$tmp" "$file"
 }
 
+# Read an attribute off the document's own <html> tag: the first such line, since
+# the token block's header shows a `<html data-theme="light">` example.
+_theme_get_attr() {
+  grep -m1 '<html' "$1" | sed -n "s/.*$2=\"\([a-z0-9-]*\)\".*/\1/p"
+}
+
+# Pin (or clear) data-theme on <html>. This is the half of theming that is pure
+# mechanism, and the half authors get wrong.
+_theme_pin_mode() {
+  local mode="$2"
+  [ "$mode" != auto ] || mode=""
+  _theme_set_attr "$1" data-theme "$mode"
+}
+
+# Which color the file carries: its data-color; `custom` for seeds without a name
+# (hand-written, or written before data-color existed); otherwise `default`.
+_theme_color_of() {
+  local c
+  c="$(_theme_get_attr "$1" data-color)"
+  if [ -z "$c" ] && awk -v b="$_THM_BEGIN" -v e="$_THM_END" '
+       index($0,b){f=1;next} index($0,e){f=0} f && /--brand-/ {hit=1} END{exit !hit}' "$1"
+  then c=custom; fi
+  printf '%s' "${c:-default}"
+}
+
+# The names in assets/theme/<dir>, space-separated.
+_theme_names() {
+  ls "$THEME_DIR/$1" 2>/dev/null | sed -n 's/\.css$//p' | tr '\n' ' ' | sed 's/ $//'
+}
+
+# One seed file as a JS entry:  "paper":{mode:"light",seeds:{"--brand-…":"…"}}
+# Values are CSS as shipped; backslashes and quotes are escaped for the string.
+_theme_seeds_js() {
+  awk -v name="$2" '
+    /mode: *(light|dark)/ && mode=="" { mode = ($0 ~ /mode: *dark/) ? "dark" : "light" }
+    /^[ ]*--brand-[a-z0-9-]*:/ {
+      line=$0; sub(/^ */,"",line); k=line; sub(/:.*/,"",k)
+      v=substr(line,length(k)+2); sub(/;.*/,"",v); gsub(/^ +| +$/,"",v)
+      gsub(/\\/,"\\\\",v); gsub(/"/,"\\\"",v)
+      out=out (out==""?"":",") "\"" k "\":\"" v "\""
+    }
+    END { if (name!="") printf "\"%s\":{mode:\"%s\",seeds:{%s}}", name, (mode==""?"light":mode), out
+          else printf "{%s}", out }' "$1"
+}
+
+# switcher.js with its lists filled in from the preset and font files, and the
+# default palettes read off the token file, so the menus cannot drift from them.
+_theme_switcher() {
+  local n colors="" fonts="" light dark tmp
+  for n in $(_theme_names presets); do colors="$colors${colors:+,}$(_theme_seeds_js "$THEME_DIR/presets/$n.css" "$n")"; done
+  for n in $(_theme_names fonts);   do fonts="$fonts${fonts:+,}$(_theme_seeds_js "$THEME_DIR/fonts/$n.css" "$n")"; done
+  tmp="$(mktemp)"
+  sed -n '/^:root{/,/^}/p; /^}/q' "$THEME_DIR/journey-tokens.css" | grep -v -- '--brand-\(font\|radius\|icon\)' > "$tmp"
+  light="$(_theme_seeds_js "$tmp" "")"
+  sed -n '/^:root\[data-theme="dark"\]{/,/^}/p' "$THEME_DIR/journey-tokens.css" > "$tmp"
+  dark="$(_theme_seeds_js "$tmp" "")"
+  rm -f "$tmp"
+  C="$colors" F="$fonts" D="light:$light,dark:$dark" awk '
+    function fill(mark, val,   i) { i=index($0,mark); if (i) $0=substr($0,1,i-1) val substr($0,i+length(mark)) }
+    { fill("/*colors*/",ENVIRON["C"]); fill("/*fonts*/",ENVIRON["F"]); fill("/*defaults*/",ENVIRON["D"]); print }
+  ' "$THEME_DIR/switcher.js"
+}
+
+# The icon region: every shipped icon as a <symbol>, with the user's own files from
+# <JOURNEY_DIR>/icons/ in place of (or beside) them.
+#
+# A rendering is opened by people who never saw the icon file, so an SVG is not
+# copied in and then scrubbed: it is read, and a new drawing is written from the
+# few tags and attributes that are only geometry. Whatever is not on the list
+# cannot come out. Files that would look wrong that way are refused by name, and
+# the shipped icon stays. Notes about them go to stderr.
+_theme_icons() {
+  local dir="$SCRIPT_DIR/../assets/icons" f n list="" bad tab
+  tab="$(printf '\t')"
+  for f in "$JOURNEY_DIR"/icons/*.svg "$JOURNEY_DIR"/icons/*.SVG; do
+    [ -f "$f" ] || continue
+    n="${f##*/}"; n="$(printf '%s' "${n%.*}" | tr 'A-Z ' 'a-z-')"
+    bad=""
+    case "$n" in ''|*[\<\>\"\'\&\|\\\#\%\`]*) bad="a name with characters that cannot be used" ;; esac
+    [ "$(printf '%s' "$n" | tr -d '[:cntrl:]')" = "$n" ] || bad="a name with characters that cannot be used"
+    [ -n "$bad" ] || [ "$(wc -c < "$f")" -le 65536 ] || bad="over 64 KB"
+    if [ -n "$bad" ]; then printf 'journey.sh: skipped icons/%s: %s\n' "$(printf '%s' "${f##*/}" | tr -d '[:cntrl:]')" "$bad" >&2; continue; fi
+    list="$list$n${tab}user$tab$f
+"
+  done
+  for f in "$dir"/*.svg; do n="${f##*/}"; list="$list${n%.svg}${tab}shipped$tab$f
+"; done
+  cat <<'EOF'
+<!-- Icons: Lucide (ISC License, (c) Lucide Icons and Contributors), some from Feather (MIT, (c) Cole Bemis). lucide.dev/license -->
+<style>
+.journey-icon{display:inline-block;width:16px;height:16px;flex:none;stroke-width:var(--icon-stroke);stroke-linecap:var(--icon-cap);stroke-linejoin:var(--icon-join)}
+.journey-icon.is-20{width:20px;height:20px}.journey-icon.is-24{width:24px;height:24px}
+</style>
+<svg aria-hidden="true" width="0" height="0" style="position:absolute">
+EOF
+  LIST="$list" WORDS="$dir/words.txt" LC_ALL=C awk '
+    function trim(s) { gsub(/^[ \t\r\n]+|[ \t\r\n]+$/, "", s); return s }
+    # any paint becomes the colour of the text; only "none" stays
+    function paint(v) {
+      v = tolower(trim(v))
+      if (v == "none" || v == "transparent") return "none"
+      if (v !~ /^(currentcolor|inherit)$/ && !(v in PAINT)) { PAINT[v] = 1; paints++ }
+      return "currentColor"
+    }
+    # read one tag into A[]: attributes, then style="" declarations over them
+    function attributes(t,   k, v, q, i, n, D) {
+      split("", A)
+      sub(/^<[^ \t\r\n\/>]+/, "", t); sub(/\/?>$/, "", t)
+      while ((t = trim(t)) != "") {
+        if (!match(t, /^[^ \t\r\n=\/"\047]+/)) { t = substr(t, 2); continue }
+        k = substr(t, 1, RLENGTH); t = trim(substr(t, RLENGTH + 1)); v = ""
+        if (substr(t, 1, 1) == "=") {
+          t = trim(substr(t, 2)); q = substr(t, 1, 1)
+          if (q == "\"" || q == "\047") { t = substr(t, 2); i = index(t, q); if (!i) return; v = substr(t, 1, i - 1); t = substr(t, i + 1) }
+          else { match(t, /^[^ \t\r\n]*/); v = substr(t, 1, RLENGTH); t = substr(t, RLENGTH + 1) }
+        }
+        A[k] = v
+      }
+      if ("style" in A) {
+        n = split(A["style"], D, ";"); delete A["style"]
+        for (i = 1; i <= n; i++) if ((q = index(D[i], ":"))) {
+          k = trim(substr(D[i], 1, q - 1)); v = trim(substr(D[i], q + 1))
+          if (k ~ /^(fill|stroke|opacity|display|visibility|transform)/ || k == "clip-rule") A[k] = v
+        }
+      }
+    }
+    function hidden() { return A["display"] == "none" || A["visibility"] ~ /^(hidden|collapse)$/ }
+    # write back the attributes that are only geometry or one-colour painting
+    function kept(   i, k, v, o) {
+      o = ""
+      for (i = 1; i <= nkeep; i++) {
+        k = KEEP[i]; if (!(k in A)) continue
+        v = trim(A[k]); gsub(/[ \t\r\n]+/, " ", v)
+        if (k == "fill" || k == "stroke") v = paint(v)
+        else if (k == "d") { if (v !~ /^[-+MmZzLlHhVvCcSsQqTtAaEe0-9., ]*$/) { err = "a path that cannot be read"; return "" } }
+        else if (k == "points") { if (v !~ /^[-+eE0-9., ]*$/) { err = "a path that cannot be read"; return "" } }
+        else if (k == "transform") { if (v !~ /^[-+a-zA-Z0-9(),. ]*$/) continue }
+        else if (k ~ /-rule$/) { if (v !~ /^(evenodd|nonzero)$/) continue }
+        else if (k ~ /^stroke-line/) { if (own || v !~ /^(butt|round|square|miter|bevel)$/) continue }
+        else if (k == "stroke-width" && own) continue
+        else if (k == "stroke-dasharray") { if (v !~ /^[0-9., ]+$/) continue }
+        else if (v !~ /^[-+]?[0-9.]+([eE][-+]?[0-9]+)?(px|%)?$/) continue
+        o = o " " k "=\"" v "\""
+      }
+      return o
+    }
+    # one file in, the inside of a <symbol> out; "" and err when it cannot be used
+    function drawing(s,   out, depth, skip, tag, name, i, self, stack, V, n, shapes, open) {
+      out = ""; depth = skip = shapes = open = 0; err = ""; own = 0
+      while ((i = index(s, "<"))) {
+        s = substr(s, i)
+        if (substr(s, 1, 4) == "<!--")      { i = index(s, "-->"); if (!i) break; s = substr(s, i + 3); continue }
+        if (substr(s, 1, 9) == "<![CDATA[") { i = index(s, "]]>"); if (!i) break; s = substr(s, i + 3); continue }
+        if (substr(s, 1, 2) == "<?")        { i = index(s, "?>");  if (!i) break; s = substr(s, i + 2); continue }
+        if (substr(s, 1, 2) == "<!") {
+          i = index(s, ">"); if (!i) break
+          if (index(substr(s, 1, i), "[")) { err = "a DOCTYPE with declarations"; return "" }
+          s = substr(s, i + 1); continue
+        }
+        if (!match(s, /^<([^"\047<>]|"[^"]*"|\047[^\047]*\047)*>/)) { err = "a tag that cannot be read"; return "" }
+        tag = substr(s, 1, RLENGTH); s = substr(s, RLENGTH + 1)
+        if (substr(tag, 1, 2) == "</") {
+          if (skip) { skip--; continue }
+          if (!depth) break
+          if (stack[depth] == "g") out = out "</g>"
+          if (!--depth) { open = 0; break }
+          continue
+        }
+        self = (tag ~ /\/>$/); name = substr(tag, 2); sub(/[ \t\r\n\/>].*$/, "", name)
+        if (tolower(name) == "script") {     # its text is not markup: jump over it
+          if (!self) { i = index(tolower(s), "</script"); if (!i) break; s = substr(s, i); sub(/^[^>]*>/, "", s) }
+          continue
+        }
+        if (name == "style") { err = "colours set in a <style> block (export with plain attributes)"; return "" }
+        if (skip) { if (!self) skip++; continue }
+        attributes(tag)
+        if (!depth) {
+          if (name != "svg") break
+          open = 1
+          n = split(trim(A["viewBox"]), V, /[ \t\r\n,]+/)
+          if (n != 4) { V[1] = V[2] = 0; V[3] = A["width"]; V[4] = A["height"]; sub(/px$/, "", V[3]); sub(/px$/, "", V[4]) }
+          for (i = 1; i <= 4; i++) if (V[i] !~ /^[-+]?[0-9.]+$/) { err = "not on a square canvas"; return "" }
+          if (V[3] <= 0 || V[3] - V[4] > V[3] / 100 || V[4] - V[3] > V[3] / 100) { err = "not on a square canvas"; return "" }
+          box = V[1] " " V[2] " " V[3] " " V[4]
+          own = (V[3] == 24)                 # same canvas as ours: lines follow the font
+          delete A["width"]; delete A["height"]; delete A["x"]; delete A["y"]; delete A["transform"]
+          if (!("fill" in A)) A["fill"] = "currentColor"
+          if (!("stroke" in A)) A["stroke"] = "none"
+          if (!own) {
+            if (!("stroke-width" in A)) A["stroke-width"] = 1
+            if (!("stroke-linecap" in A)) A["stroke-linecap"] = "butt"
+            if (!("stroke-linejoin" in A)) A["stroke-linejoin"] = "miter"
+          }
+          root = kept(); if (err != "") return ""
+          if (self) { open = 0; break }
+          stack[++depth] = "svg"; continue
+        }
+        if (name ~ /^(use|image|text|mask|svg)$/) { err = "<" name "> inside; outlines only"; return "" }
+        if (name == "a") { if (!self) stack[++depth] = "a"; continue }
+        if (hidden() || name !~ /^(g|path|circle|ellipse|line|polyline|polygon|rect)$/) { if (!self) skip = 1; continue }
+        if (name == "g") {
+          i = kept(); if (err != "") return ""
+          if (!self) { out = out "<g" i ">"; stack[++depth] = "g" }
+          continue
+        }
+        i = kept(); if (err != "") return ""
+        out = out "<" name i "/>"; shapes++
+        if (!self) stack[++depth] = "shape"
+      }
+      if (!root && !open) err = "not an SVG"
+      else if (open) err = "incomplete"
+      else if (!shapes) err = "nothing drawn"
+      return err == "" ? out : ""
+    }
+    BEGIN {
+      nkeep = split("d points x y x1 y1 x2 y2 cx cy r width height rx ry transform fill stroke fill-rule clip-rule opacity fill-opacity stroke-opacity stroke-width stroke-linecap stroke-linejoin stroke-miterlimit stroke-dasharray stroke-dashoffset", KEEP, " ")
+      while ((getline line < ENVIRON["WORDS"]) > 0) {
+        if (line ~ /^#/ || split(line, P, /[ \t]*\|[ \t]*/) < 2) continue
+        w = trim(P[3]); gsub(/[ \t]*,[ \t]*/, "|", w); W[trim(P[1])] = w
+      }
+      n = split(ENVIRON["LIST"], L, "\n")
+      for (k = 1; k <= n; k++) {
+        if (split(L[k], P, "\t") < 3) continue
+        name = P[1]; mine = (P[2] == "user"); path = substr(L[k], length(P[1]) + length(P[2]) + 3)
+        if (name in DONE) continue
+        src = ""; while ((getline line < path) > 0) src = src line "\n"; close(path)
+        split("", PAINT); paints = 0; root = ""
+        body = drawing(src)
+        file = path; sub(/.*\//, "", file)
+        if (body == "") { printf "journey.sh: skipped icons/%s: %s\n", file, err | "cat >&2"; continue }
+        if (mine && paints > 1) printf "journey.sh: icons/%s has %d colours; it is drawn in one, the colour of the text\n", file, paints | "cat >&2"
+        DONE[name] = 1; used += mine
+        w = (name in W) ? W[name] : name
+        if (!(name in W)) gsub(/-/, " ", w)
+        printf "<symbol id=\"icon-%s\" viewBox=\"%s\" data-words=\"%s\"%s>%s</symbol>\n", name, box, w, root, body
+      }
+      if (used) printf "journey.sh: %d of your icons used\n", used | "cat >&2"
+    }'
+  printf '</svg>\n'
+}
+
 cmd_theme() {
-  local file="" preset="" mode="" clear=0 init=0 show=1 no_switcher=0
+  local file="" preset="" font="" mode="" clear=0 init=0 show=1 no_switcher=0 no_icons=0
   local primary="" surface="" text="" on_primary="" secondary="" positive="" negative=""
   while [ $# -gt 0 ]; do
     case "$1" in
-      --preset)      preset="${2:-}"; shift 2; show=0 ;;
+      --color|--preset)                         # --preset is the 0.3 spelling
+                     [ -n "${2:-}" ] || usage_die "theme: $1 needs a name (default $(_theme_names presets))"
+                     preset="$2"; shift 2; show=0 ;;
+      --font)        [ -n "${2:-}" ] || usage_die "theme: --font needs a name ($(_theme_names fonts))"
+                     font="$2"; shift 2; show=0 ;;
       --primary)     primary="${2:-}"; shift 2; show=0 ;;
       --surface)     surface="${2:-}"; shift 2; show=0 ;;
       --text)        text="${2:-}"; shift 2; show=0 ;;
@@ -1622,6 +1886,7 @@ cmd_theme() {
       --clear)       clear=1; shift; show=0 ;;
       --init)        init=1; shift; show=0 ;;
       --no-switcher) no_switcher=1; shift ;;
+      --no-icons)    no_icons=1; shift ;;
       -*)            usage_die "theme: unknown flag: $1" ;;
       *)             file="$1"; shift ;;
     esac
@@ -1632,19 +1897,26 @@ cmd_theme() {
   local tokens="$THEME_DIR/journey-tokens.css"
   [ -f "$tokens" ] || die "theme: token file missing: $tokens (set JOURNEY_THEME)"
 
+  # refuse a name that does not exist before anything is written
+  local pf="$THEME_DIR/presets/$preset.css" ff="$THEME_DIR/fonts/$font.css"
+  case "$preset" in ''|default) ;; *)
+    [ -f "$pf" ] || die "theme: no such color: $preset (have: default $(_theme_names presets))" ;; esac
+  [ -z "$font" ] || [ -f "$ff" ] || die "theme: no such font: $font (have: $(_theme_names fonts))"
+
   # --- show ---------------------------------------------------------------
   if [ "$show" -eq 1 ]; then
-    local has_tok has_thm seeds pinned
+    local has_tok has_thm seeds pinned color
     has_tok=$(grep -cF "$_TOK_BEGIN" "$file" || true)
     has_thm=$(grep -cF "$_THM_BEGIN" "$file" || true)
-    # first <html> line in the file — the token block's own header shows a
-    # `<html data-theme="light">` example, and that is documentation, not this
-    # document's tag
-    pinned=$(grep -m1 '<html' "$file" | sed -n 's/.*data-theme="\([a-z]*\)".*/\1/p')
+    pinned="$(_theme_get_attr "$file" data-theme)"
+    color="$(_theme_color_of "$file")"
+    font="$(_theme_get_attr "$file" data-font)"
     printf '%s\n' "$file"
     printf '  token layer : %s\n' "$([ "$has_tok" -gt 0 ] && echo present || echo 'MISSING — run --init')"
     printf '  theme       : %s\n' "$([ "$has_thm" -gt 0 ] && echo 'region present' || echo 'no region')"
     printf '  mode        : %s\n' "${pinned:-auto (follows the reader)}"
+    printf '  color       : %s\n' "$color"
+    printf '  font        : %s\n' "${font:-sans}"
     if [ "$has_thm" -gt 0 ]; then
       seeds=$(awk -v b="$_THM_BEGIN" -v e="$_THM_END" 'index($0,b){f=1;next} index($0,e){f=0} f' "$file" \
               | grep -o -- '--brand-[a-z-]*:[^;]*;' || true)
@@ -1659,15 +1931,27 @@ cmd_theme() {
     grep -qF "$_TOK_BEGIN" "$file" || _theme_scaffold "$file" \
       || die "theme: no <style> block found in $file — add one, then re-run"
     # add the theme region directly after the token region, once
-    if ! grep -qF "$_THM_BEGIN" "$file"; then
-      awk -v te="$_TOK_END" -v hb="$_THM_BEGIN" -v he="$_THM_END" '
-        { print }
-        index($0,te) && !d { print hb; print he; d=1 }
-      ' "$file" > "$file.tmp" && mv "$file.tmp" "$file"
-    fi
+    _theme_add_region_after "$file" "$_TOK_END" "$_THM_BEGIN" "$_THM_END" \
+      || die "theme: could not add the theme region in $file"
     _theme_write_region "$file" "$_TOK_BEGIN" "$_TOK_END" "$(cat "$tokens")" \
       || die "theme: could not write the token region in $file"
     printf 'journey.sh: token layer written to %s\n' "$file"
+
+    # icons go in right after <body>, so they are there when the page's script runs
+    if [ "$no_icons" -eq 1 ]; then
+      if grep -qF "$_ICO_BEGIN" "$file"; then
+        _theme_write_region "$file" "$_ICO_BEGIN" "$_ICO_END" "" || die "theme: could not clear the icon region in $file"
+      fi
+    elif grep -qF "$_ICO_BEGIN" "$file" || grep -q '<body[^>]*>' "$file"; then
+      if ! grep -qF "$_ICO_BEGIN" "$file"; then
+        awk -v b="$_ICO_BEGIN" -v e="$_ICO_END" '
+          !d && match($0, /<body[^>]*>/) {
+            print substr($0, 1, RSTART + RLENGTH - 1); print b; print e; $0 = substr($0, RSTART + RLENGTH); d = 1; if ($0 == "") next }
+          { print }' "$file" > "$file.tmp" && mv "$file.tmp" "$file"
+      fi
+      _theme_write_region "$file" "$_ICO_BEGIN" "$_ICO_END" "$(_theme_icons)" \
+        || die "theme: could not write the icon region in $file"
+    fi
 
     # the switcher ships with the tokens — a palette the reader cannot try is a
     # claim, not a demonstration
@@ -1679,36 +1963,65 @@ cmd_theme() {
       fi
       _theme_write_region "$file" "$_SW_BEGIN" "$_SW_END" \
         "<script>
-$(cat "$THEME_DIR/switcher.js")
+$(_theme_switcher)
 </script>" || die "theme: could not write the switcher region in $file"
     fi
   fi
 
-  # --init on its own is a complete job: the file now carries the default
-  # palette and follows the reader's theme. Nothing further to apply.
-  if [ "$init" -eq 1 ] && [ "$clear" -eq 0 ] \
-     && [ -z "$preset$primary$secondary$surface$text$on_primary$positive$negative" ]; then
-    [ -n "$mode" ] && _theme_pin_mode "$file" "$mode"
-    printf 'journey.sh: %s → default palette, mode %s\n' "$file" "${mode:-auto}"
-    return 0
-  fi
+  local colour_flags="$preset$primary$secondary$surface$text$on_primary$positive$negative"
 
   # --- clear --------------------------------------------------------------
   if [ "$clear" -eq 1 ]; then
     _theme_write_region "$file" "$_THM_BEGIN" "$_THM_END" "" || die "theme: no theme region in $file"
+    if grep -qF "$_FNT_BEGIN" "$file"; then
+      _theme_write_region "$file" "$_FNT_BEGIN" "$_FNT_END" "" || die "theme: could not clear the font region in $file"
+    fi
     _theme_pin_mode "$file" "${mode:-auto}"
-    printf 'journey.sh: %s → default palette, mode %s\n' "$file" "${mode:-auto}"
+    _theme_set_attr "$file" data-color ""
+    _theme_set_attr "$file" data-font ""
+    printf 'journey.sh: %s → default palette, default font, mode %s\n' "$file" "${mode:-auto}"
     return 0
   fi
 
-  # --- preset -------------------------------------------------------------
-  local body=""
-  if [ -n "$preset" ]; then
-    local pf="$THEME_DIR/presets/$preset.css"
-    [ -f "$pf" ] || die "theme: no such preset: $preset (have: $(ls "$THEME_DIR/presets" 2>/dev/null | sed 's/\.css$//' | tr '\n' ' '))"
+  # --- font ---------------------------------------------------------------
+  # Its own region, after the colour one. The dark blocks set no font seeds, so a
+  # bare :root wins on order and the mode stays none of the font's business.
+  if [ -n "$font" ]; then
+    _theme_add_region_after "$file" "$_THM_END" "$_FNT_BEGIN" "$_FNT_END" \
+      || die "theme: no theme region in $file — run with --init first"
+    _theme_write_region "$file" "$_FNT_BEGIN" "$_FNT_END" "/* Font seeds — face, corners, icon strokes. Written by \`journey.sh theme --font\`. */
+:root{
+$(sed 's/^--/  --/' "$ff")
+}" || die "theme: could not write the font region in $file"
+    _theme_set_attr "$file" data-font "$font"
+    printf 'journey.sh: %s → font %s\n' "$file" "$font"
+    # font alone: the colour side stays exactly as it was
+    [ -n "$colour_flags$mode" ] || return 0
+  fi
+
+  # Nothing said about colour: --init (or --font with --mode) only has the mode
+  # left to pin, and keeps whatever palette the file already carries.
+  if [ -z "$colour_flags" ] && { [ "$init" -eq 1 ] || [ -n "$font" ]; }; then
+    [ -z "$mode" ] || _theme_pin_mode "$file" "$mode"
+    mode="$(_theme_get_attr "$file" data-theme)"
+    printf 'journey.sh: %s → %s palette, mode %s\n' "$file" "$(_theme_color_of "$file")" "${mode:-auto}"
+    return 0
+  fi
+
+  # --- color --------------------------------------------------------------
+  # `default` alone is the shipped palette: no seeds, nothing to pin.
+  if [ "$preset" = default ] && [ "$colour_flags" = default ]; then
+    _theme_write_region "$file" "$_THM_BEGIN" "$_THM_END" "" || die "theme: no theme region in $file"
+    _theme_pin_mode "$file" "${mode:-auto}"
+    _theme_set_attr "$file" data-color ""
+    printf 'journey.sh: %s → default palette, mode %s\n' "$file" "${mode:-auto}"
+    return 0
+  fi
+  local body="" ground="$surface"              # ground: the surface that decides light/dark
+  if [ -n "$preset" ] && [ "$preset" != default ]; then
     body="$(cat "$pf")"
     [ -n "$mode" ] || mode="$(sed -n 's/.*mode: *\([a-z]*\).*/\1/p' "$pf" | head -1)"
-    [ -n "$surface" ] || surface="$(grep -o -- '--brand-surface: *[^;]*' "$pf" | head -1 | sed 's/.*: *//')"
+    [ -n "$ground" ] || ground="$(grep -o -- '--brand-surface: *[^;]*' "$pf" | head -1 | sed 's/.*: *//')"
   fi
 
   # --- explicit seeds -----------------------------------------------------
@@ -1733,9 +2046,9 @@ $(cat "$THEME_DIR/switcher.js")
     if [ -n "$body" ]; then body="$body
 $seedlines"; else body="$seedlines"; fi
   fi
-  [ -n "$body" ] || die "theme: nothing to apply (give --preset, seed flags, or --clear)"
+  [ -n "$body" ] || die "theme: nothing to apply (give --color, --font, seed flags, or --clear)"
 
-  [ -n "$mode" ] || mode="$(_theme_mode_for_surface "${surface:-}")"
+  [ -n "$mode" ] || mode="$(_theme_mode_for_surface "$ground")"
 
   # The selector has to match the mode, and the asymmetry is the whole reason
   # this command exists. Pinning light is enough on its own — the token file's
@@ -1762,6 +2075,9 @@ $(printf '%s' "$body" | sed 's/^  *--/  --/')
   _theme_write_region "$file" "$_THM_BEGIN" "$_THM_END" "$body" \
     || die "theme: no theme region in $file — run with --init first"
   _theme_pin_mode "$file" "$mode"
+  # a preset the user re-seeded is no longer that preset
+  if [ -n "$seedlines" ]; then _theme_set_attr "$file" data-color custom
+  else _theme_set_attr "$file" data-color "$preset"; fi
 
   printf 'journey.sh: %s → %s, mode %s\n' "$file" "${preset:-custom seeds}" "$mode"
   [ "$mode" = auto ] && printf 'journey.sh: note — mode auto means the reader'"'"'s dark preference re-seeds Tier 1 and your override is ignored in dark. Pin --mode light|dark to own the palette.\n' >&2
@@ -1783,7 +2099,7 @@ USAGE
   journey.sh audit    [--journey X] [--since DATE] [--author A] [--target T]
   journey.sh whoami
   journey.sh set-author <name>
-  journey.sh theme    <file.html> [--init | --preset <name> | --clear | seed flags]
+  journey.sh theme    <file.html> [--init | --color <name> | --font <name> | --clear | seed flags]
 
 COMMIT OPS
   insert-step      --after <id> | --before <id>   (block from --block-file or stdin)
@@ -1803,11 +2119,15 @@ EXIT CODES
 
 THEME
   --init                 write/refresh the shipped token layer into the file
-  --preset <name>        paper | midnight | blueprint | contrast
+  --color <name>         default | paper | blueprint | contrast | graphite | midnight | cyanotype
+                         (--preset <name> is the older spelling and keeps working)
+  --font <name>          sans | serif | rounded | condensed; also sets corners and icon strokes.
+                         --color and --font are independent: setting one leaves the other alone
   --primary/--surface/--text/--on-primary/--secondary/--positive/--negative <c>
   --mode light|dark|auto pin the artifact's theme (default: read off the surface)
-  --clear                back to the default palette
+  --clear                back to the default palette and font
   --no-switcher          skip the in-page theme control (print-only artifacts)
+  --no-icons             with --init: leave the icons out. Your own go in <JOURNEY_DIR>/icons/<name>.svg
   (no flags)             report what theme the file currently carries
 
 QUERY FILTERS

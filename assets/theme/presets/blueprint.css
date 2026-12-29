@@ -1,5 +1,10 @@
-/* blueprint — cool, technical, service-blueprint flavoured. mode: light */
---brand-surface:    oklch(98% 0.004 250);
---brand-text:       oklch(22% 0.020 260);
---brand-primary:    oklch(55% 0.152 255);
---brand-secondary:  oklch(60% 0.098 200);
+/* blueprint — a technical drawing: cool white ground, blue ink. mode: light */
+--brand-surface:    oklch(98.5% 0.004 250);
+--brand-text:       oklch(17% 0.045 260);
+--brand-primary:    oklch(46% 0.118 257);
+--brand-secondary:  oklch(50% 0.065 250);
+--brand-positive:   oklch(98.5% 0.004 250);
+--brand-negative:   oklch(24% 0.070 260);
+--brand-machine:    oklch(54% 0.030 255);
+--brand-attention:  oklch(56% 0.215 27);
+--brand-on-primary: oklch(98.5% 0.004 250);

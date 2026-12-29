@@ -1,0 +1,7 @@
+/* sans — the default. Clear and neutral, for everyday reading on a screen.
+   Corners: small. Icon strokes: medium, round ends. */
+--brand-font:        "Geist","Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+--brand-radius:      6px;
+--brand-icon-stroke: 1.75;
+--brand-icon-cap:    round;
+--brand-icon-join:   round;

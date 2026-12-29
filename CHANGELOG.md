@@ -5,6 +5,68 @@ All notable changes to the journey skill are listed here. Versions follow
 release adds capability, a major release changes a file format in a way that
 older journey files or logs cannot be read.
 
+## [0.4.0] - 2027-01-05
+
+This release is about how a journey looks. An interactive map now opens as a
+**user journey map** instead of a card grid, and any map can also be made as a
+slide, a figure for a document, an A3 print or a share image. Journey files and
+changelogs are unchanged: 0.3 and 0.4 read and write the same ones.
+
+### Changed
+- **The default layout is the user journey map, no longer the card grid.**
+  Milestones are columns, and the experience (steps, moment of truth, thoughts,
+  touchpoints, emotion, pain points, opportunities) is rows, so the whole
+  journey is one table. Selecting a step opens its full record. To get the card
+  grid back, ask for it: "show it as cards". A layout is never switched because
+  certain fields are filled, only because you ask.
+- The `timeline` layout is now called `duration-timeline`, and its bars are
+  measured from `duration` and `waitTime`. Asking for "a timeline" gives this
+  one when steps have a length, and the new classic timeline when they do not.
+- The storyboard is one card per step, in order, instead of a film table.
+- Storyboard, duration timeline, time to scale, flow graph and coverage x-ray
+  draw themselves from a data block, like the user journey map: the agent
+  copies the journey in, and fixed rules decide what is shown. The same journey
+  always gives the same page. They no longer combine with focus+context or
+  zoom-pan; select a step to read it in full.
+- Red now means the moment of truth in every colour and layout. `contrast`
+  used orange, and three presets had a second red or a green for emotion. The
+  storyboard had the colours of failure and moment of truth swapped.
+- Printed pages have a white ground in every colour. A dark colour turns over:
+  cyanotype prints as blue lines on white.
+- Muted text is slightly darker, and the red of the dark palettes is truer.
+- `theme` reports colour and font separately.
+
+### Added
+- Four more mediums beside the web page: slide (16:9), document figure, A3
+  print and share image (1200 × 675). Each is laid out for its size, with one
+  conclusion as its title. The rendering guide has a table of which layout works
+  in which medium.
+- Two layouts: **classic timeline** (one axis, a node per step) and **folded
+  timeline** (the axis turns back at the edge, so every step fits on one page).
+- Colour and font are set separately: `theme --color <name>` and
+  `theme --font sans|serif|rounded|condensed`. A font also sets the corners and
+  the icon strokes. `--preset` still works as the older spelling of `--color`.
+- Two colours: `graphite` (soft charcoal) and `cyanotype` (white on Prussian
+  blue).
+- Icons. `theme --init` puts a small set into the page (nothing is loaded from
+  the network), and touchpoints get one where a word matches. Your own go in
+  `.journey/icons/<name>.svg`; the script redraws them from their shapes, so a
+  script or link inside the file never reaches the page. `--no-icons` leaves
+  them out.
+- The control on each page is two menus, colour and font, that list exactly
+  what ships, in English, Chinese, Japanese or French.
+- A step may have a short `title`, shown on maps in place of its id. It is for
+  display only; older versions accept it too.
+
+### Fixed
+- `verify-log` could print `OK` and exit 0 on a changelog with a very long list
+  of errors.
+- Corner radii in the templates were fixed values and ignored the font choice.
+
+### Removed
+- `assets/templates/rendering/timeline.html` (now `duration-timeline.html`) and
+  the three `timeline-*` wireframes.
+
 ## [0.3.0] - 2026-12-28
 
 This release changes the changelog format and adds a format version to

@@ -17,7 +17,7 @@ stays with the model; mechanical/correctness work is deterministic here.
 | 1 | `commit` | Block-level node CRUD (`insert`/`replace`/`remove` a step or milestone by id) → place + validate + log. **The write path.** | ✅ built + tested |
 | 2 | `validate` | Well-formed file + field names ∈ schema (field list awk-extracted from `references/journey.schema.md`). An unknown key gets `did you mean` with the closest field: a case or separator variant, a small typo, or a label or synonym from `references/i18n/*.md`. Called by `commit`; also standalone. | ✅ built + tested |
 | 3 | `query` / `search` / `audit` | Filter/search across `./.journey/*.md`; `audit` reads the changelogs. | ✅ built + tested |
-| 4 | `theme` | Install / re-seed the colour token layer inside a rendering; pins `data-theme` and writes the selector the specificity rules demand. | ✅ built + tested |
+| 4 | `theme` | Install the token layer inside a rendering; set its colour (`--color`, or seed flags) and its font (`--font`) independently; pins `data-theme` and writes the selector the specificity rules demand. `--init` also writes the icons in, the user's own from `.journey/icons/` first, redrawn from a whitelist of shapes. | ✅ built + tested |
 | 5 | `show-step` / `verify-log` | `show-step` prints a block with its hash and the file's rev (to pass back as `--expect-block` / `--expect`); `verify-log` checks a changelog reads as one history. | ✅ built + tested |
 | 6 | `render` | LLM picks mode/params; a fill step produces HTML. Lower priority (LLM does it today). | ⬜ stays LLM-side (no command) |
 

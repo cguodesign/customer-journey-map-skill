@@ -1,6 +1,11 @@
-/* paper — a warm printed artifact. Ignores the reader's theme on purpose:
-   a storyboard is a thing you print. mode: light */
---brand-surface:    oklch(96.5% 0.011 85);
---brand-text:       oklch(19% 0.006 80);
---brand-primary:    oklch(58% 0.098 62);
---brand-negative:   oklch(50% 0.155 28);
+/* paper — a warm printed page: cream ground, sepia ink. Ignores the reader's
+   dark setting on purpose. mode: light */
+--brand-surface:    oklch(97% 0.011 85);
+--brand-text:       oklch(17% 0.012 70);
+--brand-primary:    oklch(38% 0.050 62);
+--brand-secondary:  oklch(48% 0.035 70);
+--brand-positive:   oklch(97% 0.011 85);
+--brand-negative:   oklch(17% 0.012 70);
+--brand-machine:    oklch(52% 0.020 75);
+--brand-attention:  oklch(54% 0.205 28);
+--brand-on-primary: oklch(97% 0.011 85);

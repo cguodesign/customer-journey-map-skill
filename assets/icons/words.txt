@@ -1,0 +1,46 @@
+# name | Lucide icon | words that call for it, lower case, comma-separated
+#
+# The words are looked for in the text of a touchpoint. The one that comes first
+# in the text wins; at the same place, the longest. Latin words match whole words
+# (a plural -s or -es is fine), Chinese and Japanese words match anywhere.
+# The last six have no words: they stand for fields, and are placed by name.
+email | mail | email, e-mail, mail, inbox, newsletter, letter, 邮件, 邮箱, 信件, メール, 手紙, courriel, lettre
+phone | phone | phone, telephone, phone call, call, hotline, voicemail, 电话, 来电, 热线, 電話, téléphone, appel
+message | message-square-text | sms, text message, 短信, ショートメッセージ, texto
+chat | messages-square | chat, live chat, slack, teams message, whatsapp, wechat, messenger, dm, direct message, 微信, 企业微信, 钉钉, 飞书, 群聊, 聊天, 在线客服, チャット, messagerie
+app | smartphone | app, mobile app, app store, mobile, smartphone, 手机, 小程序, 应用, アプリ, スマホ, appli, application mobile
+web | globe | web, web app, website, web page, site, page, portal, browser, online, dashboard, 网站, 网页, 官网, 网上, 浏览器, ウェブ, サイト, ホームページ, site web, navigateur, en ligne
+screen | monitor | screen, display, kiosk, tv, computer, laptop, desktop, terminal, 屏, 屏幕, 大屏, 电脑, 自助机, 画面, パソコン, 端末, écran, borne, ordinateur
+search | search | search, search engine, google, 搜索, 百度, 検索, recherche
+social | share-2 | social media, social, linkedin, instagram, facebook, tiktok, youtube, twitter, reddit, 社交媒体, 小红书, 抖音, 微博, 朋友圈, sns, réseaux sociaux
+notification | bell | notification, push, push notification, alert, reminder, 通知, 推送, 提醒, プッシュ, リマインダー, rappel
+form | clipboard-list | form, application form, survey, questionnaire, checklist, 表单, 表格, 问卷, フォーム, アンケート, formulaire
+document | file-text | document, pdf, contract, report, brochure, manual, guide, leaflet, flyer, 文件, 文档, 合同, 说明书, 手册, 传单, 書類, 契約書, 資料, contrat
+payment | credit-card | payment, checkout, credit card, bank card, pay, cash, 支付, 付款, 结账, 收银台, 银行卡, 支払い, 決済, レジ, paiement, caisse
+receipt | receipt | receipt, invoice, bill, 收据, 发票, 账单, 小票, 領収書, 請求書, facture, reçu
+ticket | ticket | ticket, boarding pass, voucher, coupon, 票, 优惠券, 登机牌, チケット, クーポン, billet
+store | store | store, shop, in-store, showroom, supermarket, market, 门店, 商店, 店里, 店铺, 超市, 店舗, お店, magasin, boutique
+person | user | in person, in-person, face to face, face-to-face, staff, clerk, agent, employee, recruiter, reception, front desk, counter, 当面, 面对面, 店员, 工作人员, 前台, 柜台, 対面, 店員, 受付, 窓口, en personne, conseiller, accueil
+team | users | team, colleague, group, community, family, friend, word of mouth, 团队, 同事, 朋友, 家人, 社区, 口碑, チーム, 同僚, 友人, 口コミ, équipe, collègue, bouche à oreille
+meeting | calendar | meeting, calendar, appointment, interview, event, workshop, booking, 会议, 开会, 日历, 预约, 面试, 活动, 会議, カレンダー, 予約, 面接, réunion, rendez-vous, entretien
+support | headset | support, customer service, customer support, help desk, helpdesk, call center, call centre, 客服, 售后, サポート, カスタマーサービス, service client, assistance
+package | package | package, parcel, packaging, box, 包裹, 快递, 包装, 荷物, 小包, colis, emballage
+delivery | truck | delivery, courier, driver, shipping, 配送, 送货, 外卖, 骑手, 司机, 物流, 配達, 宅配, livraison, livreur
+car | car | car, taxi, ride, parking, uber, 汽车, 开车, 出租车, 打车, 停车, 車, タクシー, 駐車場, voiture
+transit | train-front | train, subway, metro, bus, station, public transport, 地铁, 火车, 高铁, 公交, 车站, 電車, 地下鉄, バス, 駅, gare
+flight | plane | flight, plane, airport, airline, 飞机, 航班, 机场, 飛行機, 空港, avion, vol, aéroport
+place | map-pin | location, on site, on-site, venue, map, street, 现场, 地点, 地图, 会议室, 街上, 現地, 会場, 会議室, 地図, sur place, lieu
+home | house | home, at home, house, 家里, 在家, 到家, 自宅, 家, domicile, maison
+office | building-2 | office, branch, bank, hotel, headquarters, 办公室, 公司, 网点, 银行, 酒店, オフィス, 会社, 銀行, ホテル, bureau, agence, banque
+video | video | video, video call, zoom, webinar, 视频, 视频会议, 直播, ビデオ, 動画, visio, vidéo
+qr-code | qr-code | qr code, qr, barcode, 二维码, 扫码, qrコード, code qr
+login | key-round | login, log in, sign in, sign-in, sign up, sign-up, password, 登录, 注册, 密码, ログイン, パスワード, connexion, mot de passe
+food | utensils | restaurant, cafe, café, kitchen, menu, table, 餐厅, 饭店, 后厨, 菜单, 餐桌, レストラン, 厨房, cuisine
+health | stethoscope | clinic, hospital, doctor, nurse, 医院, 诊所, 医生, 护士, 病院, 医師, hôpital, médecin
+ai | bot | ai, bot, chatbot, assistant, voice assistant, 机器人, 智能助手, 人工智能, ボット, アシスタント, ia
+time | clock |
+wait | hourglass |
+warning | triangle-alert |
+idea | lightbulb |
+metric | chart-column |
+system | server |

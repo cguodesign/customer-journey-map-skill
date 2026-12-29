@@ -1,7 +1,8 @@
 /* ============================================================================
    journey-tokens.css — the single source of truth for every journey rendering.
 
-   Tier 1  brand seed      ~10 values. The only thing a user/brand ever changes.
+   Tier 1  brand seed      colour seeds + font seeds, set separately. The only
+                           thing a user/brand ever changes.
    Tier 2  semantic        derived from Tier 1. Renderings consume THESE.
    Tier 3  component       declared locally inside each rendering, from Tier 2.
 
@@ -13,8 +14,9 @@
    scale between them, and ONE hue (attention) for the moment of truth. Emotion
    valence is a lightness ramp from paper (positive, drawn hollow) to ink
    (negative, drawn solid), never a red/green pair, so the one hue on the page
-   is always the one thing to look at. Presets and brand reseeds may bring hue
-   back; the default does not.
+   is always the one thing to look at. Every preset keeps this: it tints the
+   ground and the ink within one hue family, and red stays with the moment of
+   truth. A user's own brand seeds may bring a second hue.
 
    OVERRIDING TIER 1 (brand themes, paper artifacts): the dark blocks below are
    selected by :root:not([data-theme="light"]) and :root[data-theme="dark"],
@@ -50,7 +52,9 @@
   /* categorical seed — Okabe-Ito, distinguishable under all three common
      colour-vision deficiencies. Independent of brand on purpose (see
      html-rendering-guide § accessibility); override only if the brand's own
-     categorical palette has been checked for the same. */
+     categorical palette has been checked for the same. No shipped layout uses
+     them: they are for a map whose groups the user asked to colour-code, and
+     then --cat-2 stays out, because it sits too close to the red. */
   --brand-cat-1:      oklch(56% 0.108 248);     /* blue            */
   --brand-cat-2:      oklch(62% 0.155 42);      /* vermillion      */
   --brand-cat-3:      oklch(60% 0.098 168);     /* bluish green    */
@@ -58,7 +62,13 @@
   --brand-cat-5:      oklch(56% 0.112 340);     /* reddish purple  */
   --brand-font:       "Geist","Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
   --brand-font-mono:  "Geist Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
-  --brand-radius:     6px;
+  /* corners and icon strokes belong to the font choice, not to the colour one:
+     assets/theme/fonts/<name>.css sets the face and these four together. A font
+     file may also set --brand-font-ja, the stack for lang="ja" pages. */
+  --brand-radius:      6px;
+  --brand-icon-stroke: 1.75;                    /* on a 24-unit square          */
+  --brand-icon-cap:    round;
+  --brand-icon-join:   round;
 }
 
 @media (prefers-color-scheme: dark){
@@ -71,7 +81,7 @@
     --brand-negative:  #fafafa;
     --brand-machine:   #a1a1aa;
     --brand-on-primary:#09090b;
-    --brand-attention: #f87171;
+    --brand-attention: #ef4444;
     --brand-cat-1:     oklch(70% 0.098 248);
     --brand-cat-2:     oklch(72% 0.140 42);
     --brand-cat-3:     oklch(70% 0.090 168);
@@ -88,7 +98,7 @@
   --brand-negative:  #fafafa;
   --brand-machine:   #a1a1aa;
   --brand-on-primary:#09090b;
-  --brand-attention: #f87171;
+  --brand-attention: #ef4444;
   --brand-cat-1:     oklch(70% 0.098 248);
   --brand-cat-2:     oklch(72% 0.140 42);
   --brand-cat-3:     oklch(70% 0.090 168);
@@ -98,50 +108,61 @@
 
 /* ── Tier 2 · semantic ─────────────────────────────────────────────────── */
 :root{
+  /* The seeds as this page uses them: the brand's, except on paper (see "Paper"
+     below). Everything under this line derives from these. */
+  --seed-primary:    var(--brand-primary);
+  --seed-secondary:  var(--brand-secondary);
+  --seed-surface:    var(--brand-surface);
+  --seed-text:       var(--brand-text);
+  --seed-positive:   var(--brand-positive);
+  --seed-negative:   var(--brand-negative);
+  --seed-machine:    var(--brand-machine);
+  --seed-on-primary: var(--brand-on-primary);
+
   /* ground & elevation — dark re-derives by mixing toward ink, not by inverting */
-  --bg:          var(--brand-surface);
-  --surface-1:   color-mix(in oklab, var(--brand-surface) 97%, var(--brand-text));
-  --surface-2:   color-mix(in oklab, var(--brand-surface) 93%, var(--brand-text));
-  --surface-3:   color-mix(in oklab, var(--brand-surface) 88%, var(--brand-text));
+  --bg:          var(--seed-surface);
+  --surface-1:   color-mix(in oklab, var(--seed-surface) 97%, var(--seed-text));
+  --surface-2:   color-mix(in oklab, var(--seed-surface) 93%, var(--seed-text));
+  --surface-3:   color-mix(in oklab, var(--seed-surface) 88%, var(--seed-text));
 
   /* ink */
-  --ink:         var(--brand-text);
-  --ink-muted:   color-mix(in oklab, var(--brand-text) 58%, var(--brand-surface));
-  --ink-faint:   color-mix(in oklab, var(--brand-text) 36%, var(--brand-surface));
-  --ink-ghost:   color-mix(in oklab, var(--brand-text) 20%, var(--brand-surface));
+  --ink:         var(--seed-text);
+  --ink-muted:   color-mix(in oklab, var(--seed-text) 62%, var(--seed-surface));
+  --ink-faint:   color-mix(in oklab, var(--seed-text) 36%, var(--seed-surface));
+  --ink-ghost:   color-mix(in oklab, var(--seed-text) 20%, var(--seed-surface));
 
   /* rules */
-  --line:        color-mix(in oklab, var(--brand-text) 16%, var(--brand-surface));
-  --line-soft:   color-mix(in oklab, var(--brand-text) 9%,  var(--brand-surface));
-  --line-strong: color-mix(in oklab, var(--brand-text) 34%, var(--brand-surface));
+  --line:        color-mix(in oklab, var(--seed-text) 16%, var(--seed-surface));
+  --line-soft:   color-mix(in oklab, var(--seed-text) 9%,  var(--seed-surface));
+  --line-strong: color-mix(in oklab, var(--seed-text) 34%, var(--seed-surface));
 
   /* accent */
-  --accent:       var(--brand-primary);
-  --accent-soft:  color-mix(in oklab, var(--brand-primary) 16%, var(--brand-surface));
-  --accent-line:  color-mix(in oklab, var(--brand-primary) 55%, var(--brand-surface));
-  --accent-ink:   color-mix(in oklab, var(--brand-primary) 18%, var(--brand-text));
-  --ink-on-accent: var(--brand-on-primary);
+  --accent:       var(--seed-primary);
+  --accent-soft:  color-mix(in oklab, var(--seed-primary) 16%, var(--seed-surface));
+  --accent-line:  color-mix(in oklab, var(--seed-primary) 55%, var(--seed-surface));
+  --accent-ink:   color-mix(in oklab, var(--seed-primary) 18%, var(--seed-text));
+  --ink-on-accent: var(--seed-on-primary);
 
   /* emotion valence — diverging, 5 stops. Deliberately held one step back from
      full strength: valence is the *field*, markers are annotations laid on top of
      it, and a marker that reads as just another data point has failed. NEVER the
      sole encoding either — always pair with position, a numeral, or a glyph
      (see html-rendering-guide § accessibility). */
-  --valence-n2:  color-mix(in oklab, var(--brand-negative) 82%, var(--surface-2));
-  --valence-n1:  color-mix(in oklab, var(--brand-negative) 52%, var(--surface-2));
+  --valence-n2:  color-mix(in oklab, var(--seed-negative) 82%, var(--surface-2));
+  --valence-n1:  color-mix(in oklab, var(--seed-negative) 52%, var(--surface-2));
   --valence-0:   var(--ink-ghost);
-  --valence-p1:  color-mix(in oklab, var(--brand-positive) 52%, var(--surface-2));
-  --valence-p2:  color-mix(in oklab, var(--brand-positive) 82%, var(--surface-2));
+  --valence-p1:  color-mix(in oklab, var(--seed-positive) 52%, var(--surface-2));
+  --valence-p2:  color-mix(in oklab, var(--seed-positive) 82%, var(--surface-2));
 
   /* markers */
   --marker-critical:    var(--brand-attention);   /* momentOfTruth   */
-  --marker-fail:        var(--brand-negative);    /* failureMode     */
-  --marker-opportunity: color-mix(in oklab, var(--brand-positive) 60%, var(--brand-text)); /* opportunity —
+  --marker-fail:        var(--seed-negative);    /* failureMode     */
+  --marker-opportunity: color-mix(in oklab, var(--seed-positive) 60%, var(--seed-text)); /* opportunity —
                                                      darker than the valence fill it
                                                      shares a seed with, so it reads
                                                      as a line, not a tint */
-  --marker-machine:     var(--brand-machine);     /* automation      */
-  --marker-pain:        color-mix(in oklab, var(--brand-negative) 62%, var(--brand-primary)); /* painPoint */
+  --marker-machine:     var(--seed-machine);     /* automation      */
+  --marker-pain:        color-mix(in oklab, var(--seed-negative) 62%, var(--seed-primary)); /* painPoint */
 
   /* Two colours that pair with *data*, not with the page, so they must NOT flip
      with the theme: text sitting on a saturated fill, and the colour a shadow is
@@ -150,9 +171,9 @@
   --shadow-ink:  #09090b;
 
   /* actor kinds (categorical — limit to 4, per the guide's 6–8 hue ceiling) */
-  --actor-primary:   var(--brand-primary);
-  --actor-system:    var(--brand-machine);
-  --actor-backstage: var(--brand-secondary);
+  --actor-primary:   var(--seed-primary);
+  --actor-system:    var(--seed-machine);
+  --actor-backstage: var(--seed-secondary);
   --actor-none:      var(--ink-faint);
 
   /* categorical — unordered groups: milestones, lanes, channels. Never use
@@ -169,7 +190,7 @@
   --cat-5-soft: color-mix(in oklab, var(--brand-cat-5) 16%, var(--bg));
 
   /* service layers */
-  --layer-customer-bg:  color-mix(in oklab, var(--brand-primary) 9%, var(--bg));
+  --layer-customer-bg:  color-mix(in oklab, var(--seed-primary) 9%, var(--bg));
   --layer-customer-ln:  var(--accent-line);
   --layer-backstage-bg: var(--surface-2);
   --layer-backstage-ln: var(--line);
@@ -179,21 +200,27 @@
   /* sequential ramp — ordered magnitude (density, duration, count). Single hue,
      stepped in oklab so equal numeric steps read as equal perceptual steps. */
   --ramp-0: var(--surface-1);
-  --ramp-1: color-mix(in oklab, var(--brand-primary) 18%, var(--surface-1));
-  --ramp-2: color-mix(in oklab, var(--brand-primary) 36%, var(--surface-1));
-  --ramp-3: color-mix(in oklab, var(--brand-primary) 56%, var(--surface-1));
-  --ramp-4: color-mix(in oklab, var(--brand-primary) 78%, var(--surface-1));
-  --ramp-5: var(--brand-primary);
+  --ramp-1: color-mix(in oklab, var(--seed-primary) 18%, var(--surface-1));
+  --ramp-2: color-mix(in oklab, var(--seed-primary) 36%, var(--surface-1));
+  --ramp-3: color-mix(in oklab, var(--seed-primary) 56%, var(--surface-1));
+  --ramp-4: color-mix(in oklab, var(--seed-primary) 78%, var(--surface-1));
+  --ramp-5: var(--seed-primary);
 
   /* provenance — the skill's own metadata, so it gets first-class tokens */
   --prov-model:  var(--ink-ghost);                /* model-authored (default)  */
-  --prov-user:   var(--brand-primary);            /* user-modified             */
-  --prov-source: var(--brand-secondary);          /* source-backed             */
-  --prov-auto:   var(--brand-machine);            /* auto-composite            */
+  --prov-user:   var(--seed-primary);            /* user-modified             */
+  --prov-source: var(--seed-secondary);          /* source-backed             */
+  --prov-auto:   var(--seed-machine);            /* auto-composite            */
+
+  /* how time is spent — three textures, drawn in the text colour of the element
+     they fill, so a moment of truth turns any of them red */
+  --time-acting:  linear-gradient(currentColor, currentColor);
+  --time-machine: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 5px);
+  --time-waiting: repeating-linear-gradient(135deg, currentColor 0 1.4px, transparent 1.4px 7px);
 
   /* priority */
-  --prio-must:   var(--brand-negative);
-  --prio-should: var(--brand-primary);
+  --prio-must:   var(--seed-negative);
+  --prio-should: var(--seed-primary);
   --prio-nice:   var(--ink-faint);
 
   /* type — fluid modular scale, ratio 1.2 */
@@ -211,11 +238,56 @@
   --sp-1: 4px;  --sp-2: 8px;  --sp-3: 13px; --sp-4: 21px;
   --sp-5: 34px; --sp-6: 55px; --sp-7: 89px;
 
-  --radius: var(--brand-radius);
+  /* corners and icon strokes — both follow the font */
+  --radius:    var(--brand-radius);
+  --radius-sm: calc(var(--brand-radius) * .5);
+  --radius-lg: calc(var(--brand-radius) * 1.6);
+  --icon-stroke: var(--brand-icon-stroke);
+  --icon-cap:    var(--brand-icon-cap);
+  --icon-join:   var(--brand-icon-join);
+
   --dur-fast: 140ms; --dur: 260ms; --dur-slow: 620ms;
   --ease: cubic-bezier(.22,.61,.36,1);          /* ease-out-quart, no bounce */
 }
 
+:root:lang(ja){ --font: var(--brand-font-ja, var(--brand-font)); }
+
 @media (prefers-reduced-motion: reduce){
   :root{ --dur-fast: 0ms; --dur: 0ms; --dur-slow: 0ms; }
+}
+
+/* ── Paper ─────────────────────────────────────────────────────────────────
+   Printed pages have a white ground whatever the colour choice, and keep their
+   tints. A light choice only loses its ground. A dark one turns over: its ground
+   colour becomes the ink, so cyanotype prints as blue lines on white. The same
+   holds on screen for a page made for print (data-medium="print"). */
+@media print{
+  :root{ --seed-surface: #fff; --seed-positive: #fff;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  :root[data-theme="dark"]{
+    --seed-text: color-mix(in oklab, var(--brand-surface) 85%, #000); --seed-primary: var(--brand-surface);
+    --seed-negative: var(--brand-surface); --seed-on-primary: #fff;
+    --seed-secondary: color-mix(in oklab, var(--brand-surface) 70%, #fff);
+    --seed-machine:   color-mix(in oklab, var(--brand-surface) 62%, #fff); }
+}
+@media print and (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --seed-text: color-mix(in oklab, var(--brand-surface) 85%, #000); --seed-primary: var(--brand-surface);
+    --seed-negative: var(--brand-surface); --seed-on-primary: #fff;
+    --seed-secondary: color-mix(in oklab, var(--brand-surface) 70%, #fff);
+    --seed-machine:   color-mix(in oklab, var(--brand-surface) 62%, #fff); }
+}
+:root[data-medium="print"]{ --seed-surface: #fff; --seed-positive: #fff; }
+:root[data-medium="print"][data-theme="dark"]{
+  --seed-text: color-mix(in oklab, var(--brand-surface) 85%, #000); --seed-primary: var(--brand-surface);
+  --seed-negative: var(--brand-surface); --seed-on-primary: #fff;
+  --seed-secondary: color-mix(in oklab, var(--brand-surface) 70%, #fff);
+  --seed-machine:   color-mix(in oklab, var(--brand-surface) 62%, #fff);
+}
+@media (prefers-color-scheme: dark){
+  :root[data-medium="print"]:not([data-theme="light"]){
+    --seed-text: color-mix(in oklab, var(--brand-surface) 85%, #000); --seed-primary: var(--brand-surface);
+    --seed-negative: var(--brand-surface); --seed-on-primary: #fff;
+    --seed-secondary: color-mix(in oklab, var(--brand-surface) 70%, #fff);
+    --seed-machine:   color-mix(in oklab, var(--brand-surface) 62%, #fff); }
 }

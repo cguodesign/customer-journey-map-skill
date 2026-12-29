@@ -51,6 +51,12 @@ Journey (preamble)
 | `milestone` | string | Parent milestone id (implicit from nesting) | 0.1 |
 | `description` | string | What happens at this step | 0.1 |
 
+A step may also carry a short title. It is optional and only for display:
+
+| Field | Type | Description | Since |
+|-------|------|-------------|-------|
+| `title` | string | A few words naming the step, in the journey's own language; shown on maps instead of the id. Never an identifier: links, the changelog and `journey.sh` use the id, and two steps may share a title | 0.1 |
+
 ### Format version (preamble, optional)
 
 | Field | Type | Description | Since |

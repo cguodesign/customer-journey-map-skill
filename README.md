@@ -91,33 +91,45 @@ comes from **one** journey file — fifteen steps, read for different rooms. (Fu
 > - [ ] An automated rejection states that it was automated, and offers one correction path.
 
 **Interactive HTML** — self-contained, explorable maps. Rendering is a *choice*, not a fixed
-output; you just ask. All nine are live — open each one from
+output; you just ask. Eleven layouts, five mediums; open them from
 [`demos/gallery/`](demos/gallery/#rendering-showcase--explore-live), or explore the example journeys on the
 [showcase site](https://cguodesign.github.io/customer-journey-map-skill/examples/).
 
 | Effect | What you say |
 |---|---|
-| ![Multi-view — emotion curve / timeline / cards](https://raw.githubusercontent.com/cguodesign/customer-journey-map-skill/gh-pages/img/hero-multiview.png) | *"Make an interactive map our team can pull up in the review."* |
+| ![User journey map: milestones as columns, the experience as rows](https://raw.githubusercontent.com/cguodesign/customer-journey-map-skill/gh-pages/img/journey-map.png) | *"Make an interactive map of this journey."* |
+| ![The same journey as one slide](https://raw.githubusercontent.com/cguodesign/customer-journey-map-skill/gh-pages/img/slide.png) | *"One slide for the review, please."* |
+| ![Multi-view — emotion curve / timeline / cards](https://raw.githubusercontent.com/cguodesign/customer-journey-map-skill/gh-pages/img/hero-multiview.png) | *"Give each team its own tab."* |
 | ![Emotion curve across the journey](https://raw.githubusercontent.com/cguodesign/customer-journey-map-skill/gh-pages/img/emotion-curve.png) | *"Plot the emotional arc — I want to see where it bottoms out."* |
 | ![Flow graph showing the journey's forks, loop and dead end](https://raw.githubusercontent.com/cguodesign/customer-journey-map-skill/gh-pages/img/flow-graph.png) | *"Show me where this journey actually forks — and where it dead-ends."* |
 | ![The journey drawn to true time scale](https://raw.githubusercontent.com/cguodesign/customer-journey-map-skill/gh-pages/img/time-to-scale.png) | *"Draw the time to scale. I want to see how much of this is waiting."* |
 | ![Coverage and provenance matrix](https://raw.githubusercontent.com/cguodesign/customer-journey-map-skill/gh-pages/img/coverage-xray.png) | *"Where is this map thin? What are we asserting without evidence?"* |
 | ![Brand-themed swimlane service blueprint](https://raw.githubusercontent.com/cguodesign/customer-journey-map-skill/gh-pages/img/swimlane-themed.png) | *"Render it as a swimlane, themed to our brand colors."* |
-| ![Film storyboard](https://raw.githubusercontent.com/cguodesign/customer-journey-map-skill/gh-pages/img/storyboard.png) | *"Turn it into a storyboard — frame by frame, like a film."* |
+| ![Storyboard](https://raw.githubusercontent.com/cguodesign/customer-journey-map-skill/gh-pages/img/storyboard.png) | *"Turn it into a storyboard, scene by scene."* |
 
-Plus a dark timeline where the weeks-long wait dwarfs every step, and the whole service
+Plus a duration timeline where the weeks-long wait dwarfs every step, and the whole service
 blueprint on a pannable canvas.
 
+**The same map, made for where it goes.** Say *"make it a slide"*, *"a figure for my document"*,
+*"print it on A3"* or *"an image to share"*. The layout is laid out again for that size, with one
+conclusion as its title, instead of a web page squeezed onto it.
+
 **Your colours, in one line.** Every rendering opens on a neutral palette — white paper,
-near-black ink, greys between, and a single red reserved for the *moment of truth* — and carries a
-**Light · Dark · Paper · Brand** switch, so you can see the palette re-derive before you commit to
+near-black ink, greys between, and a single red reserved for the *moment of truth* — and carries two
+menus, **Color** and **Font**, so you can try every shipped one before you commit to
 anything. Renderings contain no literal colours — only token names — so re-theming isn't a rewrite
 either:
 
 ```bash
 journey.sh theme map.html --primary '#6C2BD9' --surface '#fff' --text '#1a1320'
-journey.sh theme map.html --preset paper     # or: midnight, blueprint, contrast
+journey.sh theme map.html --color paper      # or: blueprint, contrast, graphite, midnight, cyanotype
+journey.sh theme map.html --font serif       # or: sans, rounded, condensed
 ```
+
+Touchpoints get a small icon where one fits. To use your own, put square SVG files in
+`.journey/icons/` (`email.svg` replaces the email icon, `wechat.svg` adds one) and run
+`journey.sh theme map.html --init` again. The script redraws them from their shapes alone, so nothing
+else in the file, such as a script or a link, reaches the page.
 
 Four seed values re-derive the whole palette: lane tints, valence scale, rules, shadows,
 dark mode. Emotion is a lightness ramp (hollow for positive, solid for negative), so a brand
@@ -198,8 +210,9 @@ references/
   modes/                          # Per-mode playbooks (plan, modify, express, review), loaded on demand
   html-rendering-guide.md         # Interactive HTML: rendering matrix, color, data mapping
   i18n/                           # Language packs (en, fr, ja, zh): field labels and the words people use for each field
-assets/theme/                     # journey-tokens.css (3-tier colour system) + presets; installed by `journey.sh theme`
-assets/templates/                 # 5 rendering modes (card, timeline, swimlane, emotion, storyboard) + interaction + wireframe templates
+assets/theme/                     # journey-tokens.css (3-tier colour system) + colour presets + fonts; installed by `journey.sh theme`
+assets/icons/                     # Icon set (Lucide, ISC licence) and the words each icon answers to
+assets/templates/                 # Layouts (user journey map by default; cards, storyboard, three timelines, swimlane, emotion curve, flow graph, …) + interaction + wireframe templates
 examples/                         # Golden examples
 demos/                            # Journey sources + expression examples (markdown), runnable scripts, guided walkthrough
 ```
@@ -223,4 +236,5 @@ Diamond.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE). The icons in `assets/icons/` are from Lucide, under the ISC and MIT
+licences in [assets/icons/LICENSE](assets/icons/LICENSE).

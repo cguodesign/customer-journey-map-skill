@@ -1,0 +1,60 @@
+  /* Shared by every layout the page's own script draws. The source is
+     assets/templates/journey-kit.css; the templates carry a copy. */
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{--t:13px;--t-s:11.5px;--t-l:15px}
+  body{font:400 var(--t)/1.5 var(--font);background:var(--bg);color:var(--ink);padding:56px 32px 40px}
+  button{font:inherit;color:inherit;background:none;border:0;text-align:inherit;cursor:pointer}
+  button:focus-visible,.scroll:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  [hidden]{display:none!important}
+  .head{margin-bottom:20px;max-width:900px}
+  .head h1{font-size:22px;line-height:1.3;font-weight:600;letter-spacing:-.01em;text-wrap:balance}
+  .head p{margin-top:6px;color:var(--ink-muted)}
+  .head b{font-weight:600;color:var(--ink)}
+  .foot{margin-top:14px;display:flex;flex-wrap:wrap;gap:4px 20px;font-size:var(--t-s);color:var(--ink-muted)}
+  .foot span{display:inline-flex;align-items:center;gap:6px}
+  .mot{display:inline-block;width:.68em;height:.68em;border-radius:50%;background:var(--marker-critical);flex:none}
+  .dot{display:inline-block;width:.78em;height:.78em;border-radius:50%;border:1.5px solid var(--ink);background:var(--ink);flex:none}
+  .dot.pos{background:var(--bg)} .dot.neu{background:var(--valence-0)} .dot.gap{border-style:dotted;background:var(--bg);border-color:var(--ink-muted)}
+  .link{color:inherit;text-decoration:none} .link:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .link:hover{text-decoration:underline;text-underline-offset:3px}
+  .muted{color:var(--ink-muted)}
+  .ev{color:var(--ink-muted);font-size:var(--t-s)}
+  .notice{margin-bottom:16px;padding:8px 12px;border:1px solid var(--line-strong);border-radius:var(--radius)}
+
+  dialog{margin:0 0 0 auto;height:100dvh;max-height:none;width:min(440px,100vw);border:0;border-left:1px solid var(--line-strong);background:var(--bg);color:var(--ink);padding:24px 26px;overflow:auto}
+  dialog::backdrop{background:color-mix(in oklab,var(--shadow-ink) 35%,transparent)}
+  dialog h2{font-size:18px;line-height:1.35;font-weight:600;padding-right:56px}
+  dialog .lead{margin-top:6px;color:var(--ink-muted)}
+  dialog dl{margin-top:16px}
+  dialog dt{padding-top:10px;border-top:1px solid var(--line);font-size:12px;color:var(--ink-muted)}
+  dialog dd{padding:2px 0 10px;overflow-wrap:anywhere}
+  dialog dd p+p{margin-top:4px}
+  .close{position:absolute;top:22px;right:24px;border:1px solid var(--line-strong);border-radius:var(--radius-sm);padding:3px 9px}
+
+  /* ── mediums: <html data-medium="slide|doc|print|share"> ── */
+  [data-medium="slide"] #map,[data-medium="share"] #map{display:flex;flex-direction:column;background:var(--bg);overflow:hidden;margin:0 auto}
+  [data-medium="slide"] body,[data-medium="share"] body,[data-medium="doc"] body{background:var(--surface-3)}
+  [data-medium="slide"] #map{width:1280px;height:720px;padding:44px 52px 28px;--t:16px;--t-s:14px;--t-l:19px}
+  [data-medium="share"] #map{width:1200px;height:675px;padding:44px 52px 30px;--t:20px;--t-s:18px;--t-l:24px}
+  [data-medium="slide"] #map,[data-medium="share"] #map,[data-medium="doc"] #map{font-size:var(--t);line-height:1.4}
+  [data-medium="slide"] .head,[data-medium="share"] .head{max-width:none;margin-bottom:24px;flex:none}
+  [data-medium="slide"] .head h1{font-size:32px;line-height:1.2} [data-medium="share"] .head h1{font-size:42px;line-height:1.14}
+  [data-medium="slide"] .head p,[data-medium="share"] .head p{font-size:var(--t-s);margin-top:8px}
+  .body{min-width:0}
+  [data-medium="slide"] .body,[data-medium="share"] .body{flex:1;min-height:0;display:flex;flex-direction:column}
+  [data-medium="slide"] .body>*,[data-medium="share"] .body>*{flex:none}
+  [data-medium="slide"] .foot,[data-medium="share"] .foot{flex:none;margin-top:16px}
+  [data-medium="doc"] #map{width:720px;margin:0 auto;padding:20px;background:var(--bg);--t:12.5px;--t-s:11.5px;--t-l:14px}
+  [data-medium="doc"] figcaption{margin-top:14px;padding-top:10px;border-top:1px solid var(--line);font-size:12.5px;color:var(--ink-muted)}
+  [data-medium="doc"] figcaption b{color:var(--ink);font-weight:600}
+  [data-medium="print"] #map{width:1500px;margin:0 auto}
+  [data-medium]:not([data-medium="web"]) :is(button,.link){cursor:default;text-decoration:none}
+  @page{size:A3 landscape;margin:12mm}
+  @page slide{size:1280px 720px;margin:0} @page share{size:1200px 675px;margin:0} @page doc{size:760px 1080px;margin:20px}
+  @media print{
+    body,[data-medium] body{padding:0;background:var(--bg)}
+    [data-medium="slide"] #map{page:slide} [data-medium="share"] #map{page:share} [data-medium="doc"] #map{page:doc;padding:0}
+    [data-medium="print"] #map,:root:not([data-medium]) #map,[data-medium="web"] #map{width:auto}
+    #map{zoom:1!important} .scroll{overflow:visible!important}
+  }
+  @media screen and (max-width:760px){body{padding:52px 16px 32px}}
