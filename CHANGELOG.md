@@ -5,7 +5,7 @@ All notable changes to the journey skill are listed here. Versions follow
 release adds capability, a major release changes a file format in a way that
 older journey files or logs cannot be read.
 
-## [0.4.0] - 2026-12-28
+## [0.4.0] - 2027-01-05
 
 This release is about how a journey looks. An interactive map now opens as a
 **user journey map** instead of a card grid, and any map can also be made as a
